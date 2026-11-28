@@ -846,6 +846,12 @@ in the menu that opens where the click landed. Leaving the location type undecid
 keeps whatever the Location carries: a map click corrects where a place is and
 says nothing about what it is.
 
+A coordinate typed into the latitude and longitude fields under the map asks the
+same questions, in a menu at the fields. It is taken only as two decimal numbers,
+with a full stop as the decimal mark, from -90 to 90 and from -180 to 180; anything
+else opens no menu, and a card above the fields says which of those it failed until
+either field is changed.
+
 A shape can also be drawn instead of picked. The shape tool under the map's
 layers and region switches draws points, lines and polygons; several shapes of
 one kind are saved together as one `Multi*` geometry, and a mix of kinds is

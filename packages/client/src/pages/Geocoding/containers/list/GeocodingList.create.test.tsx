@@ -103,4 +103,9 @@ describe("the new location button", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
     expect(browse.clearFilters).not.toHaveBeenCalled();
   });
+
+  it("is called what it does, for a reader who cannot see the plus it draws", () => {
+    mount(vi.fn());
+    expect(view!.all("button")[0].getAttribute("aria-label")).toBe("make a new location");
+  });
 });

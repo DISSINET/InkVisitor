@@ -328,6 +328,7 @@ export const GeocodingList: React.FC<GeocodingList> = ({
           />
           {onCreate ? (
             <Button
+              ariaLabel="make a new location"
               tooltipLabel="new location"
               icon={<IcoPlusBold />}
               onClick={onCreate}

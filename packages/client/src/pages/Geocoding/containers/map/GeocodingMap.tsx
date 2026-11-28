@@ -42,6 +42,7 @@ import { MapSearchBox } from "../../components/map/MapSearchBox";
 import { GeometryDrawPanel } from "../../components/map/GeometryDrawPanel";
 import { RecentGeocodes } from "../../components/recent/RecentGeocodes";
 import { RecentGeocode } from "../../utils/write/recentGeocodes";
+import { readTypedCoordinate } from "../../utils/map/typedCoordinate";
 import { useGeometryDraw } from "../../hooks/useGeometryDraw";
 import { useMapCamera } from "../../hooks/useMapCamera";
 import { useMapMarks } from "../../hooks/useMapMarks";
@@ -231,6 +232,8 @@ export const GeocodingMap: React.FC<GeocodingMap> = ({
    */
   const [pending, setPending] = useState<MapPending | null>(null);
   const [manual, setManual] = useState({ lat: "", lon: "" });
+  /** Why the coordinate last typed was not taken; cleared as the fields change. */
+  const [manualRefusal, setManualRefusal] = useState("");
   const debouncedTerm = useDebounce(term, SEARCH_DEBOUNCE_MS);
   const containerRef = useRef<HTMLDivElement | null>(null);
   /**
@@ -704,24 +707,19 @@ export const GeocodingMap: React.FC<GeocodingMap> = ({
         canPlaceNew={canPlaceNew}
         onDeselect={onDeselect}
         manual={manual}
-        onManualChange={setManual}
+        onManualChange={(change) => {
+          setManualRefusal("");
+          setManual(change);
+        }}
+        refusal={manualRefusal}
         onSubmit={(event) => {
           event.preventDefault();
-          // an empty field is no coordinate, though Number("") is 0; a position
-          // off the earth is refused here too, before a Location is started for it
-          if (!manual.lat.trim() || !manual.lon.trim()) {
+          const typed = readTypedCoordinate(manual.lat, manual.lon);
+          if ("refused" in typed) {
+            setManualRefusal(typed.refused);
             return;
           }
-          const lat = Number(manual.lat);
-          const lon = Number(manual.lon);
-          if (
-            !Number.isFinite(lat) ||
-            !Number.isFinite(lon) ||
-            Math.abs(lat) > 90 ||
-            Math.abs(lon) > 180
-          ) {
-            return;
-          }
+          const { lat, lon } = typed;
           // the same two questions the map click asks, anchored to the form
           // rather than to a point nobody clicked. Measured against the
           // canvas, which is what a map click's point is measured in

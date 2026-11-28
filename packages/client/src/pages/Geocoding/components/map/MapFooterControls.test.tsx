@@ -14,7 +14,8 @@ const selected = { entity: { id: "L1", labels: ["Garsten"] } } as unknown as Geo
 
 let view: Rendered | null = null;
 const onDeselect = vi.fn();
-const mount = (props: { selected?: GeocodingLocation; canPlaceNew: boolean }) => {
+type Mount = { selected?: GeocodingLocation; canPlaceNew: boolean; refusal?: string };
+const mount = (props: Mount) => {
   view = render(
     <MapFooterControls
       selected={props.selected}
@@ -22,6 +23,7 @@ const mount = (props: { selected?: GeocodingLocation; canPlaceNew: boolean }) =>
       onDeselect={onDeselect}
       manual={{ lat: "", lon: "" }}
       onManualChange={vi.fn()}
+      refusal={props.refusal}
       onSubmit={vi.fn()}
     />,
   );
@@ -65,5 +67,23 @@ describe("the strip under the map", () => {
     view?.unmount();
     const none = mount({ canPlaceNew: true });
     expect(none.container.textContent).not.toContain("deselect");
+  });
+
+  it("says why a typed coordinate was not taken, as an alert beside the fields", () => {
+    const refusal = "Type both a latitude and a longitude.";
+    const { container } = mount({ selected, canPlaceNew: false, refusal });
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(refusal);
+    expect(alert?.previousElementSibling?.tagName).toBe("FORM");
+  });
+
+  it("says nothing with no refusal, nor where there are no fields for one to be about", () => {
+    const quiet = mount({ selected, canPlaceNew: false });
+    expect(quiet.container.querySelector('[role="alert"]')).toBeNull();
+
+    view?.unmount();
+    const refusal = "Type both a latitude and a longitude.";
+    const fieldless = mount({ canPlaceNew: false, refusal });
+    expect(fieldless.container.querySelector('[role="alert"]')).toBeNull();
   });
 });

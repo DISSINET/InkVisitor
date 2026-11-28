@@ -1,7 +1,12 @@
 import { Button, Input } from "components";
 import React from "react";
 import { GeocodingLocation } from "../../hooks/useGeocodingLocations";
-import { StyledManualEntry, StyledMapFooter, StyledMapHint } from "./MapControlsStyles";
+import {
+  StyledManualEntry,
+  StyledManualRefusal,
+  StyledMapFooter,
+  StyledMapHint,
+} from "./MapControlsStyles";
 
 /**
  * Naming the act of setting a coordinate and performing it without a mouse.
@@ -19,6 +24,8 @@ interface MapFooterControls {
   onDeselect: () => void;
   manual: { lat: string; lon: string };
   onManualChange: React.Dispatch<React.SetStateAction<{ lat: string; lon: string }>>;
+  /** Why the coordinate typed was not taken, shown beside the fields; empty for none. */
+  refusal?: string;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }
 
@@ -28,6 +35,7 @@ export const MapFooterControls: React.FC<MapFooterControls> = ({
   onDeselect,
   manual,
   onManualChange,
+  refusal,
   onSubmit,
 }) => (
   <StyledMapFooter>
@@ -56,6 +64,9 @@ export const MapFooterControls: React.FC<MapFooterControls> = ({
         />
         <Button label="set" color="primary" onClick={() => undefined} />
       </StyledManualEntry>
+    ) : null}
+    {(selected || canPlaceNew) && refusal ? (
+      <StyledManualRefusal role="alert">{refusal}</StyledManualRefusal>
     ) : null}
     {selected ? (
       <Button

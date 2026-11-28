@@ -12,6 +12,8 @@ interface ButtonProps {
   tooltipLabel?: string;
   tooltipContent?: ReactElement[] | ReactElement;
   label?: string;
+  /** The button's accessible name, for an icon-only button whose tooltip is not one. */
+  ariaLabel?: string;
   icon?: React.ReactNode | EntityEnums.Operator;
   iconRight?: React.ReactNode | EntityEnums.Operator;
   noIconMargin?: boolean;
@@ -55,6 +57,7 @@ export const Button: React.FC<ButtonProps> = ({
   tooltipLabel,
   tooltipContent,
   label = "",
+  ariaLabel,
   icon,
   iconRight,
   noIconMargin = false,
@@ -93,6 +96,7 @@ export const Button: React.FC<ButtonProps> = ({
     <>
       <StyledButton
         ref={setReferenceElement}
+        aria-label={ariaLabel}
         onClick={(e) => {
           e.stopPropagation();
           if (!disabled) {
