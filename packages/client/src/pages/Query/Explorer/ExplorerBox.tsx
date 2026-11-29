@@ -41,7 +41,7 @@ interface ExplorerBoxProps {
 
   /** When false only read-only batch actions (open, copy, export) are offered. */
   canBatchEdit?: boolean;
-  /** When false the replace relation batch action is not offered. */
+  /** When false the replace batch actions are not offered. */
   canBatchReplace?: boolean;
   /** When false the owner-only batch actions are hidden too. */
   isOwner?: boolean;
@@ -182,6 +182,7 @@ export const ExplorerBox: React.FC<ExplorerBoxProps> = ({
             }
           }}
           onClearSelection={controls.clearSelection}
+          onSelectOnly={controls.setSelectedEntityIds}
           onApplyAction={() => {
             controls.setIsBatchModalOpen(false);
             queryClient.invalidateQueries({ queryKey: ["entity"] });
