@@ -12,6 +12,8 @@ import {
   IcoClipboard,
   IcoCopy,
   IcoEdit,
+  IcoFolder,
+  IcoFolderOutline,
   IcoListTree,
   IcoPlus,
   IcoStar,
@@ -451,9 +453,18 @@ export const EntityTagContextMenu: React.FC<EntityTagContextMenu> = ({
                   return (
                     <StyledMenuItem key={folder.id} onClick={() => toggleBookmark(folder.id)}>
                       <StyledItemIcon>
-                        {isBookmarked && <StyledCheckGlyph>{CHECK_GLYPH}</StyledCheckGlyph>}
+                        {folder.entities.length > 0 ? (
+                          <IcoFolder size={ICON_SIZE} />
+                        ) : (
+                          <IcoFolderOutline size={ICON_SIZE} />
+                        )}
                       </StyledItemIcon>
                       <StyledItemLabel>{folder.name}</StyledItemLabel>
+                      {isBookmarked && (
+                        <StyledItemTrailing>
+                          <StyledCheckGlyph>{CHECK_GLYPH}</StyledCheckGlyph>
+                        </StyledItemTrailing>
+                      )}
                     </StyledMenuItem>
                   );
                 })

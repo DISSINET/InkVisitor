@@ -102,7 +102,8 @@ export const StyledItemLabel = styled.span`
   ${capCentered}
 `;
 
-// pushes the submenu caret (and the bookmarked-count badge) to the trailing edge
+// pushes the submenu caret, the bookmarked-count badge and a folder's check to the
+// trailing edge
 export const StyledItemTrailing = styled.div`
   display: flex;
   align-items: center;
