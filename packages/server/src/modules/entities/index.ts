@@ -7,13 +7,14 @@ import { ResponseEntityRelations } from "@models/entity/response-relations";
 import { ResponseSearch } from "@models/entity/response-search";
 import { ResponseTooltip } from "@models/entity/response-tooltip";
 import { getEntityClass, getRelationClass } from "@models/factory";
+import { getClassifiedUnder } from "@models/relation/classified-under";
 import { copyRelations } from "@models/relation/functions";
 import Relation from "@models/relation/relation";
 import { getAuditByEntityId } from "@modules/audits";
 import { getNodeExpansionIds } from "@service/query/node-expansion";
 import QuerySearch from "@service/query/search";
 import { findEntityById } from "@service/shorthands";
-import { EntityEnums, RelationEnums } from "@inkvisitor/shared/enums";
+import { EntityEnums, RelationEnums, UserEnums } from "@inkvisitor/shared/enums";
 import {
   EntityTooltip,
   IEntity,
@@ -21,6 +22,7 @@ import {
   IPropSpec,
   IReference,
   IResourceData,
+  IResponseClassifiedUnder,
   IResponseDetail,
   IResponseEntity,
   IResponseEntityExpansion,
@@ -31,6 +33,7 @@ import {
   RequestSearch,
   AuditScope,
   EXPANSION_RESPONSE_MAX,
+  CLASSIFIED_UNDER_MAX_CONCEPTS,
   IResponseEntityRelations,
   IRequestBatchReplaceRelation,
   IResponseBatchReplace,
@@ -48,13 +51,20 @@ import {
   PermissionDeniedError,
   TerritoryDoesNotExits,
 } from "@inkvisitor/shared/types/errors";
-import { IRequestQuery, IRequestQueryExport } from "@inkvisitor/shared/types/request-query";
+import {
+  IRequestQuery,
+  IRequestQueryExport,
+  IRequestQueryExportJson,
+} from "@inkvisitor/shared/types/request-query";
 import { IBatchSetAttributeChanges } from "@inkvisitor/shared/types/request-batch";
 import { Explore } from "@inkvisitor/shared/types/query";
 import { IRequestSearch } from "@inkvisitor/shared/types/request-search";
 import Document from "@models/document/document";
 import Territory from "@models/territory/territory";
-import { IResponseQuery } from "@inkvisitor/shared/types/response-query";
+import {
+  IResponseQuery,
+  IResponseQueryExportJson,
+} from "@inkvisitor/shared/types/response-query";
 
 import { EventType } from "@inkvisitor/shared/types/stats";
 import { storage } from "@service/storage";
@@ -72,6 +82,52 @@ import {
 } from "./batch-replace-relation";
 
 export default Router()
+  /**
+   * @openapi
+   * /entities/classified-under:
+   *   get:
+   *     description: Returns the entities classified under the given Concepts, or under a subclass or a synonym of one, and how each got there. Declared before /entities/{entityId}, which would take it for an id.
+   *     tags:
+   *       - entities
+   *     parameters:
+   *       - in: query
+   *         name: concepts
+   *         schema:
+   *           type: string
+   *         required: true
+   *         description: comma-separated ids of the Concepts to ask about, in the order the result keeps
+   *     responses:
+   *       200:
+   *         description: Returns IResponseClassifiedUnder
+   */
+  .get(
+    "/classified-under",
+    asyncRouteHandler<IResponseClassifiedUnder>(
+      async (request: IRequest<unknown, unknown, { concepts?: string | string[] }>) => {
+        // a query string can also parse into an object (`concepts[a]=b`), which
+        // is no list of ids
+        const given = ([] as unknown[]).concat(request.query.concepts ?? []);
+        if (given.some((one) => typeof one !== "string")) {
+          throw new BadParams("concepts has to be a comma-separated list of ids");
+        }
+        const asked = (given as string[])
+          .reduce<string[]>((all, one) => all.concat(one.split(",")), [])
+          .map((id) => id.trim())
+          .filter(Boolean);
+
+        if (!asked.length) {
+          throw new BadParams("concepts has to be set");
+        }
+        if (asked.length > CLASSIFIED_UNDER_MAX_CONCEPTS) {
+          throw new BadParams(
+            `at most ${CLASSIFIED_UNDER_MAX_CONCEPTS} concepts can be asked about at once`
+          );
+        }
+
+        return getClassifiedUnder(request.db.connection, asked);
+      }
+    )
+  )
   /**
    * @openapi
    * /entities/{entityId}:
@@ -1117,6 +1173,45 @@ export default Router()
 
       return { tsvText: tsvHeader + "\n" + tsvBodyRows };
     })
+  )
+
+  .post(
+    "/query-export-json",
+    asyncRouteHandler<IResponseQueryExportJson>(
+      async (request: IRequest<undefined, IRequestQueryExportJson>) => {
+        // admins pass the ACL on every route, so owner-only is decided here
+        if (!request.getUserOrFail().hasRole([UserEnums.Role.Owner])) {
+          throw new PermissionDeniedError("the JSON export is for the owner only");
+        }
+        const { entityIds } = request.body;
+        if (!Array.isArray(entityIds) || entityIds.length === 0) {
+          throw new BadParams("entityIds array must be provided");
+        }
+
+        const conn = request.db.connection;
+        const entities = await Entity.findEntitiesByIds(conn, entityIds);
+        const ids = entities.map((entity) => entity.id);
+        // two Resources may share a document
+        const documentIds = new Set<string>();
+        for (const entity of entities) {
+          const documentId =
+            entity.class === EntityEnums.Class.Resource
+              ? (entity.data as IResourceData).documentId
+              : undefined;
+          if (documentId) {
+            documentIds.add(documentId);
+          }
+        }
+
+        const relations = await Relation.findForEntities(conn, ids);
+        const audits = (await Audit.getAllForMany(conn, AuditScope.Entity, ids)).concat(
+          await Audit.getAllRelationAuditsForEntities(conn, ids),
+          await Audit.getAllForMany(conn, AuditScope.Document, [...documentIds])
+        );
+
+        return { entities, relations, audits };
+      }
+    )
   )
 
   .post(
