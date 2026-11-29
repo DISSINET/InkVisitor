@@ -6,8 +6,9 @@ import { BatchAction, batchOptions } from "./ExplorerTable/types";
 interface UseExplorerControlsParams {
   data: IResponseQuery | undefined;
   getCachedEntity?: (rowIndex: number) => IResponseQueryEntity | undefined;
-  onExport: (rowsSelected: number[], selectedColumnIds?: string[]) => void;
+  onExport: (rowsSelected: number[], selectedColumnIds?: string[]) => Promise<void>;
   onOpenEntitiesInDetail?: (entityIds: string[]) => void;
+  onExportJson?: (entityIds: string[]) => Promise<void>;
   /**
    * Identity of the current query (excludes offset/limit). Changes on a new
    * search/filter/sort/view but not on scroll pagination — used to drop the
@@ -35,6 +36,7 @@ export const useExplorerControls = ({
   getCachedEntity,
   onExport,
   onOpenEntitiesInDetail,
+  onExportJson,
   stableSignature,
 }: UseExplorerControlsParams) => {
   // `data` is undefined while a scroll-pagination window is fetching (the new
@@ -150,14 +152,29 @@ export const useExplorerControls = ({
   const isAllCurrentSelected = total > 0 && selectedInCurrentCount === total;
   const hasPartialSelection = selectedInCurrentCount > 0 && !isAllCurrentSelected;
 
+  const [isExporting, setIsExporting] = useState(false);
+
+  /** Resolves to whether the file was downloaded; the API shows its own error toast. */
+  const runExport = useCallback(async (download: () => Promise<void>) => {
+    setIsExporting(true);
+    try {
+      await download();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setIsExporting(false);
+    }
+  }, []);
+
   const handleExport = useCallback(
     (selectedColumnIds?: string[]) => {
       const rowIndices = selectedInCurrent
         .map((entityId) => entityIds.indexOf(entityId))
         .filter((index) => index >= 0);
-      onExport(rowIndices, selectedColumnIds);
+      return runExport(() => onExport(rowIndices, selectedColumnIds));
     },
-    [selectedInCurrent, entityIds, onExport],
+    [selectedInCurrent, entityIds, onExport, runExport],
   );
 
   const handleApplyBatchAction = useCallback(async () => {
@@ -176,8 +193,14 @@ export const useExplorerControls = ({
       toast.info("UUIDs copied to clipboard");
       return;
     }
+    if (batchActionSelected === BatchAction.export_json) {
+      if (onExportJson && selectedInCurrent.length > 0) {
+        await runExport(() => onExportJson(selectedInCurrent));
+      }
+      return;
+    }
     setIsBatchModalOpen(true);
-  }, [batchActionSelected, selectedInCurrent, onOpenEntitiesInDetail]);
+  }, [batchActionSelected, selectedInCurrent, onOpenEntitiesInDetail, onExportJson, runExport]);
 
   return {
     selectedEntityIds: selectedInCurrent,
@@ -201,6 +224,7 @@ export const useExplorerControls = ({
     handleInvertSelection,
     handleApplyBatchAction,
     handleExport,
+    isExporting,
   };
 };
 

@@ -28,9 +28,10 @@ describe("isReadOnlyColumn", () => {
 });
 
 describe("isBatchActionOffered", () => {
-  const none = { canBatchEdit: false, canBatchReplace: false };
-  const editor = { canBatchEdit: false, canBatchReplace: true };
-  const admin = { canBatchEdit: true, canBatchReplace: true };
+  const none = { canBatchEdit: false, canBatchReplace: false, isOwner: false };
+  const editor = { canBatchEdit: false, canBatchReplace: true, isOwner: false };
+  const admin = { canBatchEdit: true, canBatchReplace: true, isOwner: false };
+  const owner = { canBatchEdit: true, canBatchReplace: true, isOwner: true };
 
   it("replace relation is offered to editors and admins, not to a viewer or an unloaded role", () => {
     expect(isBatchActionOffered(BatchAction.replace_relation, none)).toBe(false);
@@ -41,6 +42,11 @@ describe("isBatchActionOffered", () => {
   it("admin-only actions stay hidden from editors", () => {
     expect(isBatchActionOffered(BatchAction.add_relation, editor)).toBe(false);
     expect(isBatchActionOffered(BatchAction.add_relation, admin)).toBe(true);
+  });
+
+  it("export as json is offered to the owner only", () => {
+    expect(isBatchActionOffered(BatchAction.export_json, admin)).toBe(false);
+    expect(isBatchActionOffered(BatchAction.export_json, owner)).toBe(true);
   });
 
   it("actions for everyone are always offered", () => {
