@@ -40,33 +40,21 @@ InkVisitor now runs on PostgreSQL, which makes loading data faster: Explorer sea
 
 ## Geocoding (#3323)
 
-- The accuracy of a coordinate is saved as a subproperty of the coordinate, not as a second property beside it
-- The gazetteers behind a coordinate are named as subproperties of it too (the "source of knowledge" Concept, one per gazetteer, valued with the gazetteer's Resource), so that a licence asking for credit has it on the coordinate itself
-- A Location's location type follows the subclass and synonym tree of the Concept assigned to the type: what is classified "city" shows as a settlement, and so does "civitas", unless a subclass has a location type of its own. Inferred types are drawn paler, say where they come from on hover and cannot be removed from the page
-- A Location can have several location types. Choosing one adds it, the list row and the panel head tick and untick them, and a Location without a coordinate can be given one
-- The settings table counts the Locations that read as each location type, shows how many of them are only inferred, and warns where a Concept has more subclasses than can be followed
-- 39 location type marks are added, 139 in all: a church with a tower, and marks for arms (sword, axe, bow, helmet), buildings (cottage, estate, tunnel, fence, stairs, well), food and farming (bread, cheese, meat, grain, seedling, apple, egg, pig, deer, animals, mushroom, flower, fish hook), water and travel (bath, pool, wheel, route, road sign) and other places (bone, hourglass, abacus, scissors, lamp, trophy, world, sun, diamond, queen)
-- "kind of place" is called "location type" and "engine type" is called "gazetteer location type" throughout; the gazetteers' type of a suggestion is said in words on its card
-- The gazetteer hover card is shown in the settings only, not beside the suggestions; its "cannot do" line is "limitations"
-- The notes in the global geocoding settings are shorter and in plain words, the role rows say what they hold, and the gazetteer location type column explains what each type covers
-- The query context's labels and sliders line up with the top of their row
-- A search no longer slows the page down while it runs: the seconds counter re-rendered the whole page, and any window open over it, four times a second
-- A gazetteer's card, on hover over its name in the settings and in My preferences, opens with what it covers (time, geography, topic), how long it usually takes ("local", "quick", "moderate", "slow", and "often fails" where it does), how many records it holds, what it is good for and its limitations, then its terms of use, then its description and the rest. The engine measures the time itself, so a source shows none until it has been asked a few times
-- A new Location can be made from the Geocoding page with the `+` beside the search field. It opens the Explorer's create dialog for Locations, then the list is widened to every Location and the new one is selected
-- The Geocoding page can have nothing selected: a bar above the Locations always says which Location is selected, or that nothing is, and has a clear button; the strip under the map has a "deselect" button too
-- With no Location selected, a click on the map, a drawn point, line or polygon, or a typed coordinate starts a new Location: the same two questions (accuracy, location type) with the coordinate shown, then the create dialog for the label, then the coordinate is written on the new Location. A `+` under the drawing tool on the map opens the same dialog without a coordinate
-- Every subclass of a location type's Concept, at every depth, is a location type of its own: the Global geocoding table shows the tree under each location type, indented and foldable, and the map menu, the Suggestions caret and the list ticks open it as lists beside one another on hover or with the arrow keys; any Concept of the tree can be chosen. The mark and the gazetteer location type are set on the top row and shared by the tree
-- Any Concept of a tree can be unticked so it is no longer offered; Locations classified under it keep it. A switch above the table hides the unticked ones
-- The description of a location type is its Concept's detail, edited in the table and saved to the Concept; the descriptions stored in the settings are dropped
-- The pickers show each location type as its Concept's tag
-- A location type is called by its Concept's label everywhere; the name column of the Global geocoding table is gone
-- The location type menus show each location type on one line, without its description, and are headed by the Classification relation (CLA) a location type is recorded as
-- A Location geocoded from a suggestion cites only the gazetteers whose records lie close to the written coordinate: the distance is set per gazetteer location type in Global geocoding, under "Suggestions: coordinate and citing" (1.5 km for a religious house, 5 km for a settlement, 30 km for a region by default). A record further out in the suggestion's group is not cited, and the suggestion card dims it
-- Geocoding a Location again from a suggestion replaces the gazetteer references an earlier geocode left, instead of adding to them; a coordinate set on the map changes no reference
-- Global geocoding can choose the engine's rule for which record a suggestion's coordinate comes from (place first, agreement, best score, medoid, densest); by default it leaves the engine's own. A sentence beside the choice says what the rule chosen picks. "Guide: which rule suits your project?" opens a guide by what the project geocodes most — buildings in towns, towns and villages, regions named after a town, deserted villages — drawing each case once per rule with whether the rule finds the place, and a table of how often each rule found the place in the engine's tests and which projects should choose it and which should not; how the rules pick sits in a footnote
-- The owner lists the project's accuracies in Global geocoding: any Concepts, in order, each with its detail as the description, edited in the table and saved to the Concept. One is marked for suggestions whose sources agree and one for scattered sources; the card's main button, quick geocoding and the batch use those two. The pickers show each accuracy as its Concept's tag, one line each, headed by the tag of the Concept assigned for localisation accuracy
-- An accuracy is called by its Concept's label everywhere; the built-in texts for precise, approximate, region and unknown are gone. A Location whose accuracy the list does not hold stays geocoded and is flagged
-- Diocese and ecclesiastical province are gazetteer location types, so a project's own diocese and province types can be mapped to them: the search asks the gazetteers for that kind of area, at its own distance scale and citing distance (5 and 15 km), and a diocese the Stanford atlas returns finds the project's diocese type
+- Every subclass of a location type's Concept, at any depth, is a location type of its own and shares the mark and gazetteer location type of the top row. A Location classified under a subclass or synonym (e.g. "civitas" under "city") reads as that location type; inferred types are drawn paler and say where they come from on hover. Concepts of a tree can be unticked so they are no longer offered
+- A Location can have several location types
+- Location types and accuracies are Concepts: they show with their Concept's label and tag, and their description is the Concept's detail, edited in the Global geocoding table
+- The owner lists the project's accuracies in Global geocoding and marks one for suggestions whose sources agree and one for scattered sources; quick geocoding and the batch use those two. A Location whose accuracy is not in the list stays geocoded and is flagged
+- The accuracy and the gazetteers behind a coordinate are saved as subproperties of the coordinate (each gazetteer under the "source of knowledge" Concept, valued with its Resource), so a licence asking for credit has it on the coordinate itself
+- A Location geocoded from a suggestion cites only the gazetteers whose records lie close to the coordinate. The distance is set per gazetteer location type in Global geocoding (by default 1.5 km for a religious house, 5 km for a settlement, 30 km for a region)
+- Geocoding a Location again from a suggestion replaces the gazetteer references of the earlier geocode; a coordinate set on the map changes no reference
+- Diocese and ecclesiastical province are new gazetteer location types (citing distance 5 and 15 km)
+- Global geocoding can choose the engine's rule for which record a suggestion's coordinate comes from (place first, agreement, best score, medoid, densest), with a guide to which rule suits a project; by default the engine's own rule is kept
+- A new Location can be made from the Geocoding page: with the `+` beside the search field, or, with no Location selected, by a click on the map, a drawn shape or a typed coordinate. A bar above the list says which Location is selected and can clear it
+- The gazetteer card, on hover over its name in the settings and in My preferences, starts with what the gazetteer covers, how fast it usually answers, how many records it holds, what it is good for and its limitations, then its terms of use
+- The settings table counts the Locations that read as each location type and how many of them are only inferred
+- "Kind of place" is renamed "location type", and "engine type" "gazetteer location type"
+- 39 new location type marks, 139 in all
+- A running search no longer slows the page down
 
 ## Other improvements and fixes
 
