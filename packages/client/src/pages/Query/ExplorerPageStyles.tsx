@@ -121,7 +121,11 @@ export const StyledQueryScroller = styled.div<{ $searchRowsHeight: number }>`
 // it, so the result rows read as part of the builder, not the top of the Explorer.
 // It is as wide as its rows and centred, so on a wide screen the search button stays next
 // to the filters
-export const StyledSearchRows = styled.div<{ $scrollbarWidth: number; $scrollbarHeight: number }>`
+export const StyledSearchRows = styled.div<{
+  $scrollbarWidth: number;
+  $scrollbarHeight: number;
+  $hidden: boolean;
+}>`
   position: absolute;
   left: 0;
   /* centred on the query tree, beside its vertical scrollbar */
@@ -132,7 +136,8 @@ export const StyledSearchRows = styled.div<{ $scrollbarWidth: number; $scrollbar
   );
   /* above the grid cells of the query tree */
   z-index: 2;
-  display: flex;
+  /* a maximized Explorer leaves the Query Builder only its header, which the card would cover */
+  display: ${({ $hidden }) => ($hidden ? "none" : "flex")};
   width: fit-content;
   /* 100% is the whole box, the vertical scrollbar included */
   max-width: calc(

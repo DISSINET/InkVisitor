@@ -1005,6 +1005,7 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
                   ref={setSearchRowsElement}
                   $scrollbarWidth={queryScrollbars.width}
                   $scrollbarHeight={queryScrollbars.height}
+                  $hidden={explorerBoxMaximized}
                 >
                   <StyledSearchRowStack>
                     <StyledSearchRow data-run-on-enter="true">
