@@ -30,7 +30,7 @@ The lead developer of the application is [Petr Hanák](https://github.com/ptrhnk
 
 InkVisitor has been developed in the [Dissident Networks Project (DISSINET)](https://dissinet.cz), a historical and social scientific research project focusing on medieval religious dissidence, inquisition, and inquisitorial records. The development has received substantial funding from the Czech Science Foundation (EXPRO project No. GX19-26975X “Dissident Religious Cultures in Medieval Europe from the Perspective of Social Network Analysis and Geographic Information Systems”), the European Research Council (ERC Consolidator Grant, project No. 101000442 “Networks of Dissent: Computational Modelling of Dissident and Inquisitorial Cultures in Medieval Europe”), the European Regional Development Fund (project “Beyond Security: Role of Conflict in Resilience-Building” , reg. no.: CZ.02.01.01/00/22_008/0004595).
 
-<img width="738" height="522" alt="obrazek" src="https://github.com/user-attachments/assets/2fe158f3-dfa6-4fdb-8763-bb875099bc51" />
+<img width="738" height="88" alt="obrazek" src="https://github.com/user-attachments/assets/2fe158f3-dfa6-4fdb-8763-bb875099bc51" />
 
 <img width="675" height="88" alt="obrazek" src="https://github.com/user-attachments/assets/37aec4cd-abdd-4b8d-97bc-6e57d01d7b6b" />
 
