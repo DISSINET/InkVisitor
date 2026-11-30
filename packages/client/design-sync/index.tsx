@@ -13,7 +13,9 @@ export { DSProvider } from "./DSProvider";
 export * from "Theme/icons";
 export { default as theme } from "Theme/theme";
 export { darkTheme } from "Theme/theme-dark";
-export { EntityEnums, RelationEnums, UserEnums } from "@inkvisitor/shared/enums";
+export { EntityEnums, RelationEnums, UserEnums, WarningTypeEnums } from "@inkvisitor/shared/enums";
+export { ButtonSize } from "types";
+export { UserTagSize } from "components/advanced/UserTag/utils";
 // `Toast` is the container; the notifications themselves are raised by calling
 // `toast()`, so the two only make sense together.
 export { toast } from "react-toastify";

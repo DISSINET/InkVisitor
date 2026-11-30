@@ -17,7 +17,7 @@ const Row: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
-const marker = (letter: string, bgColor: string) => (
+const marker = (letter: string, bgColor: React.ComponentProps<typeof LetterIcon>["bgColor"]) => (
   <LetterIcon letter={letter} bgColor={bgColor} color="white" size={18} />
 );
 

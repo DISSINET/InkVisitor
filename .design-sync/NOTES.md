@@ -57,15 +57,18 @@ because they import `ts-morph` by bare name. Recreate it per clone:
 ## Authoring previews
 
 - Import everything from `"dissinet.ddb.client"`. Available: the 65 components,
-  the `Ico*` icon set, `EntityEnums`/`RelationEnums`/`UserEnums`, `theme`,
-  `darkTheme`.
+  the `Ico*` icon set, `EntityEnums`/`RelationEnums`/`UserEnums`/`WarningTypeEnums`,
+  `ButtonSize`, `UserTagSize`, `theme`, `darkTheme`.
 - Props come from `ds-bundle/components/<group>/<Name>/<Name>.d.ts` — accurate
   and JSDoc-carrying once declarations are emitted.
 - Previews use inline `style={}` for layout glue (flex, gap, padding); the
   styled-components rule in CLAUDE.md covers app code only. Colors and font
   sizes still come from `theme`, never literals.
-- Previews compile through esbuild with no typecheck, so a string enum member
-  can be written as its literal (`size="S"`).
+- Previews compile through esbuild with no typecheck, but the editor checks
+  them through `.design-sync/tsconfig.json`, which maps `"dissinet.ddb.client"`
+  to the entry. Enum-typed props take the enum member (`size={ButtonSize.Small}`),
+  since a string literal like `size="S"` is a type error there. A newly exported
+  enum is `undefined` in previews until the bundle is rebuilt and re-synced.
 - `TagGroup` is **not** a layout wrapper — it takes `definedEntities: IEntity[]`
   and renders its own `EntityTag`s. A variant sweep needs a local flex `Row`.
 - `Button` text and icons are white unless `inverted` (or `textColor`) is set,

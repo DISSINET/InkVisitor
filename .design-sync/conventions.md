@@ -30,7 +30,7 @@ are the component's own scales. `color="#c00"` is wrong — `color="danger"` is
 right, and is what keeps dark mode working.
 
 ```jsx
-<Button label="Delete" color="danger" size="M" shape="rounded-md" />
+<Button label="Delete" color="danger" size={ButtonSize.Medium} shape="rounded-md" />
 <Button icon={<IcoSearch />} color="primary" inverted noBackground />
 ```
 
@@ -77,7 +77,8 @@ notice) uses a single `Button label="Close" color="primary"` instead.
 
 Icons come from the same bundle as `Ico*` exports (`IcoSearch`, `IcoCheck`,
 `IcoClose`, `IcoTrash`, `IcoPlus`, `IcoEdit`, `IcoWarning`, …). Enum-typed props
-take members of `EntityEnums`, `RelationEnums` and `UserEnums`, also exported.
+take members of `EntityEnums`, `RelationEnums`, `UserEnums`, `WarningTypeEnums`,
+`ButtonSize` and `UserTagSize`, also exported.
 
 ## 7. A worked example
 

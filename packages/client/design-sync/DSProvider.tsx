@@ -35,7 +35,7 @@ export const DSProvider: React.FC<DSProvider> = ({ children }) => (
   <ReduxProvider store={store}>
     <HelmetProvider>
       <ThemeProvider theme={theme}>
-        <GlobalStyle />
+        <GlobalStyle theme={theme} />
         <DndProvider backend={HTML5Backend}>
           <MemoryRouter>
             <QueryClientProvider client={queryClient}>

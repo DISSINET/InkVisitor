@@ -1,0 +1,43 @@
+{
+  "extends": "../packages/client/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "rootDir": "..",
+    "typeRoots": ["../packages/client/node_modules/@types", "../packages/client/node_modules"],
+    "paths": {
+      "dissinet.ddb.client": ["../packages/client/design-sync/index.tsx"],
+      "api": ["../packages/client/src/api"],
+      "app": ["../packages/client/src/app"],
+      "ensure-basename": ["../packages/client/src/ensure-basename"],
+      "components": ["../packages/client/src/components"],
+      "components/*": ["../packages/client/src/components/*"],
+      "hooks": ["../packages/client/src/hooks"],
+      "hooks/*": ["../packages/client/src/hooks/*"],
+      "pages": ["../packages/client/src/pages"],
+      "pages/*": ["../packages/client/src/pages/*"],
+      "redux/store": ["../packages/client/src/redux/store"],
+      "redux/hooks": ["../packages/client/src/redux/hooks"],
+      "redux/features/*": ["../packages/client/src/redux/features/*"],
+      "Theme": ["../packages/client/src/Theme"],
+      "Theme/*": ["../packages/client/src/Theme/*"],
+      "utils": ["../packages/client/src/utils"],
+      "utils/*": ["../packages/client/src/utils/*"],
+      "constructors": ["../packages/client/src/constructors"],
+      "constructors/*": ["../packages/client/src/constructors/*"],
+      "types": ["../packages/client/src/types"],
+      "types/*": ["../packages/client/src/types/*"],
+      "assets": ["../packages/client/src/assets"],
+      "assets/*": ["../packages/client/src/assets/*"]
+    }
+  },
+  "include": [
+    "../packages/client/styled.d.ts",
+    "../packages/client/types.d.ts",
+    "../packages/client/images.d.ts",
+    "../packages/client/css.d.ts",
+    "../packages/client/fonts.d.ts",
+    "../packages/client/src/pages/Main/containers/StatementsListBox/StatementListTable/react-table.d.ts",
+    "previews/**/*.tsx"
+  ]
+}
