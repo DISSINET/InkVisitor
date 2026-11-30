@@ -26,6 +26,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { setDetailBoxState } from "redux/features/layout/mainPage/detailBoxStateSlice";
 import { setSecondPanelExpanded } from "redux/features/layout/mainPage/secondPanelExpandedSlice";
+import { setTreeInitialized } from "redux/features/territoryTree/treeInitializeSlice";
 import { useAppDispatch, useAppSelector } from "redux/hooks";
 import { DetailBoxState } from "types";
 import { toStoredBookmarkFolders } from "utils/bookmarkFolders";
@@ -278,6 +279,11 @@ export const EntityTagContextMenu: React.FC<EntityTagContextMenu> = ({
       return;
     }
     const statementToSelect = isStatement ? entity.id : undefined;
+
+    // the tree unfolds the path to the selected territory only while uninitialized
+    if (targetTerritoryId) {
+      dispatch(setTreeInitialized(false));
+    }
 
     if (location.pathname === "/") {
       if (targetTerritoryId) {
