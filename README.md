@@ -32,6 +32,8 @@ InkVisitor has been developed in the [Dissident Networks Project (DISSINET)](htt
 
 <img height="200" alt="obrazek" src="https://github.com/user-attachments/assets/2fe158f3-dfa6-4fdb-8763-bb875099bc51" />
 
+
+
 <img width="675" height="88" alt="obrazek" src="https://github.com/user-attachments/assets/37aec4cd-abdd-4b8d-97bc-6e57d01d7b6b" />
 
 
