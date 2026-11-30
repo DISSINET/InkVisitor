@@ -8,11 +8,25 @@
 
 InkVisitor is an open-source browser-based application for the manual entry of complex structured data from textual resources in the humanities and the social sciences. The data are entered in the form of statements, which interconnect entities of various different classes into semantic quadruples (subject, verb, object 1, object 2) following the syntactic structure of texts. InkVisitor serves as a data-entry front-end for [RethinkDB](https://rethinkdb.com/) research databases which then allow for various kinds of quantitative and computational analyses of the data to be performed.
 
+## Citation
+
+Cite the software as follows (given in BibTeX format):
+´@inkvisitor{2232651,
+   author = {Zbíral, David and Mertel, Adam and Hanák, Petr and Mertel, Ján and Ondrejka, Peter and Hampejs, Tomáš and Välimäki, Reima and Shaw, Robert Laurence John},
+   keywords = {database; research; Linked Data; history; social sciences; data modelling; complexity analysis; inquisition; sourcemodelling; source criticism; quantitative narrative analysis},
+   language = {eng},
+   institution = {Masarykova univerzita},
+   organization = {Masarykova univerzita},
+   title = {InkVisitor 1.6},
+   url = {https://github.com/DISSINET/InkVisitor/},
+   year = {2026}
+}´
+
 ## Acknowledgements
 
 InkVisitor has been developed in the [Dissident Networks Project (DISSINET)](https://dissinet.cz), a historical and social scientific research project focusing on medieval religious dissidence, inquisition, and inquisitorial records. The development has received substantial funding from the Czech Science Foundation (EXPRO project No. GX19-26975X “Dissident Religious Cultures in Medieval Europe from the Perspective of Social Network Analysis and Geographic Information Systems”) and the European Research Council (ERC Consolidator Grant, project No. 101000442 “Networks of Dissent: Computational Modelling of Dissident and Inquisitorial Cultures in Medieval Europe”).
 
-The lead developer of the application is [Petr Hanák](https://github.com/ptrhnk/). Other contributors of code include [Adam Mertel](https://github.com/adammertel/), [Ján Mertel](https://github.com/jancimertel/) and others. The lead authors of the data model are David Zbíral and Robert L. J. Shaw. Other contributors to the data model and testers include Tomáš Hampejs, Jan Král, Katia Riccardo and others.
+The lead developer of the application is [Petr Hanák](https://github.com/ptrhnk/). Other contributors of code include [Adam Mertel](https://github.com/adammertel/), [Ján Mertel](https://github.com/jancimertel/) and others. The lead authors of the data model are David Zbíral and Robert L. J. Shaw. Other contributors to the data model and testers include Tomáš Hampejs, Reima Välimäki, Jan Král, Katia Riccardo and others.
 
 External documentation can be found [here](https://docs.religionistika.phil.muni.cz/books/from-texts-to-structured-data-building-knowledge-graphs-through-computer-assisted-semantic-text-modelling-castemo).
 
