@@ -11,16 +11,18 @@ InkVisitor is an open-source browser-based application for the manual entry of c
 ## Citation
 
 Cite the software as follows (given in BibTeX format):
-´@inkvisitor{2232651,
-   author = {Zbíral, David and Mertel, Adam and Hanák, Petr and Mertel, Ján and Ondrejka, Peter and Hampejs, Tomáš and Välimäki, Reima and Shaw, Robert Laurence John},
-   keywords = {database; research; Linked Data; history; social sciences; data modelling; complexity analysis; inquisition; sourcemodelling; source criticism; quantitative narrative analysis},
-   language = {eng},
-   institution = {Masarykova univerzita},
-   organization = {Masarykova univerzita},
-   title = {InkVisitor 1.6},
-   url = {https://github.com/DISSINET/InkVisitor/},
-   year = {2026}
-}´
+```bibtex
+@software{2232651,
+  author       = {Zbíral, David and Mertel, Adam and Hanák, Petr and Mertel, Ján and Ondrejka, Peter and Hampejs, Tomáš and Välimäki, Reima and Shaw, Robert Laurence John},
+  title        = {InkVisitor},
+  version      = {1.6},
+  year         = {2026},
+  organization = {Masarykova univerzita},
+  url          = {https://github.com/DISSINET/InkVisitor/},
+  language     = {english},
+  keywords     = {database, research, Linked Data, history, social sciences, data modelling, complexity analysis, inquisition, source modelling, source criticism, quantitative narrative analysis}
+}
+```
 
 ## Acknowledgements
 
