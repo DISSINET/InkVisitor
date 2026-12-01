@@ -287,7 +287,7 @@ const stripes = (gap: string, stripe: string) => `repeating-linear-gradient(
  * Upload is striped and create is a dashed outline, so the two buttons side by
  * side read as two different actions.
  */
-export const StyledInputWrap = styled.div<{ $dashed?: boolean }>`
+export const StyledInputWrap = styled.button<{ $dashed?: boolean }>`
   color: ${({ theme }) => theme.color["black"]};
   height: 5rem;
   flex: 1;
@@ -298,7 +298,9 @@ export const StyledInputWrap = styled.div<{ $dashed?: boolean }>`
   align-items: center;
   flex-shrink: 0;
   border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  border: none;
   cursor: pointer;
+  font-family: inherit;
   font-size: ${({ theme }) => theme.fontSize["sm"]};
   transition:
     color 0.15s,
@@ -308,10 +310,16 @@ export const StyledInputWrap = styled.div<{ $dashed?: boolean }>`
     color: ${({ theme }) => theme.color["primary"]};
   }
 
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.color["primary"]};
+    outline-offset: 2px;
+  }
+
   ${({ theme, $dashed }) =>
     $dashed
       ? css`
           border: 2px dashed ${theme.color.uploadDocumentBg};
+          background-color: transparent;
           &:hover {
             background-color: ${theme.color.uploadDocumentBg};
           }

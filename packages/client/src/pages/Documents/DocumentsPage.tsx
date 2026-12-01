@@ -289,19 +289,19 @@ export const DocumentsPage: React.FC = ({}) => {
               </StyledGridScrollArea>
               {isAdminOrOwner && (
                 <StyledInputRow>
-                  <StyledInputWrap onClick={() => inputRef.current?.click()}>
+                  <StyledInputWrap type="button" onClick={() => inputRef.current?.click()}>
                     <IcoUpload />
                     Upload document
-                    <input
-                      ref={inputRef}
-                      type="file"
-                      accept=".txt,.xml"
-                      title="x"
-                      onChange={handleFileChange}
-                      hidden
-                    />
                   </StyledInputWrap>
-                  <StyledInputWrap $dashed onClick={() => setShowCreateModal(true)}>
+                  <input
+                    ref={inputRef}
+                    type="file"
+                    accept=".txt,.xml"
+                    title="x"
+                    onChange={handleFileChange}
+                    hidden
+                  />
+                  <StyledInputWrap type="button" $dashed onClick={() => setShowCreateModal(true)}>
                     <IcoPlusBold />
                     Create empty document
                   </StyledInputWrap>
