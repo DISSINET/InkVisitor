@@ -26,8 +26,6 @@ export const StyledTableContainer = styled.div<StyledTableContainer>`
   &::-webkit-scrollbar-track:vertical {
     margin-top: ${({ $scrollbarTopInset = 0 }) => $scrollbarTopInset}px;
   }
-  /* cells that are not pinned stay transparent, so the surface comes from here */
-  background: ${({ theme }) => theme.color.gray[100]};
   border: 1px solid ${({ theme }) => theme.color.gray[200]};
   border-radius: ${({ theme }) => theme.borderRadius.md};
   color: ${({ theme }) => theme.color.gray[900]};
@@ -50,6 +48,9 @@ export const StyledEmptyState = styled.div<StyledTableContainer>`
 export const StyledTable = styled.table`
   border-collapse: separate;
   border-spacing: 0;
+  /* cells that are not pinned stay transparent, so the surface comes from here;
+     the scrollbar columns of the container around it stay transparent */
+  background: ${({ theme }) => theme.color.gray[100]};
 `;
 
 interface StyledTh {
