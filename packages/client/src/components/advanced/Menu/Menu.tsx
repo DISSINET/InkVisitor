@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { BiLogOut } from "react-icons/bi";
 import { CgFileDocument } from "react-icons/cg";
 import {
-  FaBars,
   FaBookOpen,
   FaDatabase,
   FaInfo,
@@ -21,6 +20,7 @@ import { useGeocodingConfig } from "pages/Geocoding/hooks/useGeocodingConfig";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ButtonSize, IPage } from "types";
 import { GlobalValidationsModal } from "../GlobalValidationsModal/GlobalValidationsModal";
+import { MenuBarsIcon } from "./MenuBarsIcon";
 import { MenuItem } from "./MenuItem";
 import {
   StyledMenuDivider,
@@ -215,7 +215,7 @@ export const Menu: React.FC<Menu> = ({
         <Button
           icon={
             <StyledMenuIcon>
-              <FaBars size={14} />
+              <MenuBarsIcon open={menuOpen} />
             </StyledMenuIcon>
           }
           label="Menu"

@@ -7,6 +7,29 @@ export const StyledMenuIcon = styled.div`
   margin-right: ${({ theme }) => theme.space[2]};
 `;
 
+interface StyledMenuBars {
+  $open: boolean;
+}
+/**
+ * The lower two bars shorten from the left while the menu is open. Their width
+ * changes rather than a scale, which would flatten the rounded ends. Widths are
+ * in the 14-unit viewBox of MenuBarsIcon.
+ */
+export const StyledMenuBars = styled.svg<StyledMenuBars>`
+  rect {
+    transition: width 150ms ease-out;
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+  rect:nth-child(2) {
+    width: ${({ $open }) => ($open ? 10 : 14)}px;
+  }
+  rect:nth-child(3) {
+    width: ${({ $open }) => ($open ? 6 : 14)}px;
+  }
+`;
+
 export const StyledMenuGroupWrapper = styled.div`
   position: absolute;
   top: 100%;
