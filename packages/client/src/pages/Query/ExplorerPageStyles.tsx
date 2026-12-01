@@ -208,7 +208,7 @@ export const StyledSearchRunCell = styled.div`
     justify-content: center;
     gap: 0.1rem;
     min-width: 6.4rem;
-    ${({ theme }) => squircle(theme.borderRadius["rounded-sm"], theme.borderRadius["lg"])}
+    ${({ theme }) => squircle(theme.borderRadius["rounded-lg"], theme.borderRadius["lg"])}
   }
   && button span {
     margin-left: 0;

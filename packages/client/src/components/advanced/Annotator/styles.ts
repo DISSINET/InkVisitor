@@ -1,5 +1,6 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import styled from "styled-components";
+import { squircle } from "Theme/squircle";
 
 /** Defined before viewport so the parent can target it on hover. */
 export const StyledScrollerCursor = styled.div`
@@ -353,6 +354,7 @@ export const StyledWarningActions = styled.div`
     justify-content: flex-end;
     gap: 0.1rem;
     min-width: 4.8rem;
+    ${({ theme }) => squircle(theme.borderRadius["rounded-lg"], theme.borderRadius["lg"])}
   }
   && button svg {
     font-size: ${({ theme }) => theme.fontSize["base"]};
