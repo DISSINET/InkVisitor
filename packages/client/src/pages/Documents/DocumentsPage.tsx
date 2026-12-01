@@ -12,13 +12,16 @@ import { DocumentRow } from "./DocumentRow/DocumentRow";
 import { DocumentsTableHeader } from "./DocumentsTableHeader";
 import { useAppSelector } from "redux/hooks";
 import { canManageResourceDocument } from "utils/canManageResourceDocument";
+import { createEmptyDocument } from "utils/createEmptyDocument";
 import {
   StyledDocumentsColumn,
   StyledDocumentsContent,
   StyledGrid,
   StyledGridScrollArea,
+  StyledInputRow,
   StyledInputWrap,
 } from "./DocumentsPageStyles";
+import { DocumentCreateModal } from "./DocumentCreateModal";
 import { compareDocuments } from "./utils";
 import { DocumentSortField, DocumentSortState, DocumentWithResource } from "./types";
 
@@ -187,6 +190,18 @@ export const DocumentsPage: React.FC = ({}) => {
     (item) => item.document.id === openedDocumentId,
   )?.resource;
 
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  // the new document opens straight away, so its text can be pasted in
+  const createEmptyDocumentMutation = useMutation({
+    mutationFn: createEmptyDocument,
+    onSuccess: (documentId) => {
+      queryClient.invalidateQueries({ queryKey: ["documents"] });
+      setShowCreateModal(false);
+      setOpenedDocumentId(documentId);
+    },
+  });
+
   const handleDocumentOpen = (id: string) => {
     setOpenedDocumentId(id);
   };
@@ -272,17 +287,22 @@ export const DocumentsPage: React.FC = ({}) => {
                 </StyledGrid>
               </StyledGridScrollArea>
               {isAdminOrOwner && (
-                <StyledInputWrap onClick={() => inputRef.current?.click()}>
-                  Upload document
-                  <input
-                    ref={inputRef}
-                    type="file"
-                    accept=".txt,.xml"
-                    title="x"
-                    onChange={handleFileChange}
-                    hidden
-                  />
-                </StyledInputWrap>
+                <StyledInputRow>
+                  <StyledInputWrap onClick={() => inputRef.current?.click()}>
+                    Upload document
+                    <input
+                      ref={inputRef}
+                      type="file"
+                      accept=".txt,.xml"
+                      title="x"
+                      onChange={handleFileChange}
+                      hidden
+                    />
+                  </StyledInputWrap>
+                  <StyledInputWrap onClick={() => setShowCreateModal(true)}>
+                    Create empty document
+                  </StyledInputWrap>
+                </StyledInputRow>
               )}
 
               <Loader show={resourcesIsFetching} size={50} />
@@ -302,6 +322,13 @@ export const DocumentsPage: React.FC = ({}) => {
       )}
       {exportedDocuments.length > 0 && (
         <DocumentModalExport documents={exportedDocuments} onClose={handleModalClose} />
+      )}
+      {showCreateModal && (
+        <DocumentCreateModal
+          onCreate={(title) => createEmptyDocumentMutation.mutate(title)}
+          onClose={() => setShowCreateModal(false)}
+          isLoading={createEmptyDocumentMutation.isPending}
+        />
       )}
 
       <Submit

@@ -13,8 +13,8 @@ import { useUserQuery } from "hooks/react-query";
 import React, { useRef, useState } from "react";
 import { FaDownload } from "react-icons/fa";
 import { toast } from "react-toastify";
-import { v4 as uuidv4 } from "uuid";
 import { canManageResourceDocument } from "utils/canManageResourceDocument";
+import { createEmptyDocument } from "utils/createEmptyDocument";
 import {
   StyledAnnotatorHeader,
   StyledAnnotatorHeaderResource,
@@ -72,12 +72,7 @@ export const AnnotatorBoxHeader: React.FC<AnnotatorBoxHeader> = ({
           ? unlinkedDocumentRef.current.documentId
           : undefined;
       if (!documentId) {
-        documentId = uuidv4();
-        await api.documentUpload({
-          id: documentId,
-          title: resourceName(resource),
-          content: "",
-        });
+        documentId = await createEmptyDocument(resourceName(resource));
         unlinkedDocumentRef.current = { resourceId: resource.id, documentId };
       }
       await api.entityUpdate(resource.id, { data: { documentId } });

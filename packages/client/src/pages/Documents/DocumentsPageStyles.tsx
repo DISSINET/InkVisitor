@@ -266,11 +266,18 @@ export const StyledCountTag = styled.div`
   cursor: default;
 `;
 
+export const StyledInputRow = styled.div`
+  display: flex;
+  gap: ${({ theme }) => theme.space[2]};
+  min-width: 40rem;
+  margin-top: ${({ theme }) => theme.space[2]};
+  flex-shrink: 0;
+`;
+
 export const StyledInputWrap = styled.div`
   color: ${({ theme }) => theme.color["black"]};
   height: 5rem;
-  min-width: 40rem;
-  margin-top: ${({ theme }) => theme.space[2]};
+  flex: 1;
   padding: 0.3rem 1rem;
   display: flex;
   justify-content: center;
