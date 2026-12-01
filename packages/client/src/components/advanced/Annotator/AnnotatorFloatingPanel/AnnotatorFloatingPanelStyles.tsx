@@ -1,3 +1,4 @@
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 
 /** Floating UI root — positioning only, no transform (drag lives on the inner layer). */
@@ -17,7 +18,7 @@ export const StyledFloatingPanelDraggable = styled.div`
   background-color: ${({ theme }) => theme.color.blue[100]};
   padding: ${({ theme }) => theme.space[2]};
   box-shadow: ${({ theme }) => theme.boxShadow.high};
-  border-radius: 1rem;
+  ${({ theme }) => squircle("1rem", theme.borderRadius["lg"])}
   opacity: 0.95;
 
   &:hover {

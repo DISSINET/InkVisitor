@@ -1,4 +1,5 @@
 import { InvertedBgColor } from "Theme/theme";
+import { squircle } from "Theme/squircle";
 import styled, { keyframes } from "styled-components";
 
 export const StyledMenuIcon = styled.div`
@@ -61,7 +62,7 @@ export const StyledMenuGroup = styled.div`
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color.gray[400]};
   box-shadow: 0 4px 12px ${({ theme }) => theme.color.menuShadow};
-  border-radius: 0.9rem;
+  ${({ theme }) => squircle("0.9rem", theme.borderRadius.lg)}
   overflow: hidden;
   padding: 0.5rem;
 `;
