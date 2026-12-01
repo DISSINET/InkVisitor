@@ -223,13 +223,11 @@ export default class Document implements IDocument, IDbModel {
   }
 
   /**
-   * Predicate for testing if the document is valid
+   * Predicate for testing if the document is valid. The content may be empty:
+   * a document can be created blank and its text typed or pasted in afterwards.
    * @returns boolean
    */
   isValid(): boolean {
-    if (!this.content) {
-      return false;
-    }
     if (!this.title) {
       return false;
     }
