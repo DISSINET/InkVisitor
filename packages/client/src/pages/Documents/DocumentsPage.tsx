@@ -11,6 +11,7 @@ import React, { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState }
 import { DocumentRow } from "./DocumentRow/DocumentRow";
 import { DocumentsTableHeader } from "./DocumentsTableHeader";
 import { useAppSelector } from "redux/hooks";
+import { IcoPlusBold, IcoUpload } from "Theme/icons";
 import { canManageResourceDocument } from "utils/canManageResourceDocument";
 import { createEmptyDocument } from "utils/createEmptyDocument";
 import {
@@ -289,6 +290,7 @@ export const DocumentsPage: React.FC = ({}) => {
               {isAdminOrOwner && (
                 <StyledInputRow>
                   <StyledInputWrap onClick={() => inputRef.current?.click()}>
+                    <IcoUpload />
                     Upload document
                     <input
                       ref={inputRef}
@@ -299,7 +301,8 @@ export const DocumentsPage: React.FC = ({}) => {
                       hidden
                     />
                   </StyledInputWrap>
-                  <StyledInputWrap onClick={() => setShowCreateModal(true)}>
+                  <StyledInputWrap $dashed onClick={() => setShowCreateModal(true)}>
+                    <IcoPlusBold />
                     Create empty document
                   </StyledInputWrap>
                 </StyledInputRow>

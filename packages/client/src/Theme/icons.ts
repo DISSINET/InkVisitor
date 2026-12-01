@@ -102,6 +102,7 @@ export { FaToggleOff as IcoToggleOff } from "react-icons/fa";
 export { FaToggleOn as IcoToggleOn } from "react-icons/fa";
 export { FaUndo as IcoUndo } from "react-icons/fa";
 export { FaUnlink as IcoUnlink } from "react-icons/fa";
+export { FaUpload as IcoUpload } from "react-icons/fa";
 export { FaUser as IcoUser } from "react-icons/fa";
 export { FaUserAlt as IcoUserAlt } from "react-icons/fa";
 export { FaUserEdit as IcoUserEdit } from "react-icons/fa";

@@ -274,28 +274,69 @@ export const StyledInputRow = styled.div`
   flex-shrink: 0;
 `;
 
-export const StyledInputWrap = styled.div`
+const stripes = (gap: string, stripe: string) => `repeating-linear-gradient(
+  -45deg,
+  ${gap},
+  ${gap},
+  2px,
+  ${stripe} 1px,
+  ${stripe} 12px
+)`;
+
+/**
+ * Upload is striped and create is a dashed outline, so the two buttons side by
+ * side read as two different actions.
+ */
+export const StyledInputWrap = styled.div<{ $dashed?: boolean }>`
   color: ${({ theme }) => theme.color["black"]};
   height: 5rem;
   flex: 1;
   padding: 0.3rem 1rem;
   display: flex;
+  gap: ${({ theme }) => theme.space[2]};
   justify-content: center;
   align-items: center;
   flex-shrink: 0;
   border-radius: ${({ theme }) => theme.borderRadius["default"]};
   cursor: pointer;
   font-size: ${({ theme }) => theme.fontSize["sm"]};
-  background: ${({ theme }) => `
-    repeating-linear-gradient(
-    -45deg,
-    ${theme.color.white},
-    ${theme.color.white},
-    2px,
-    ${theme.color.uploadDocumentBg} 1px,
-    ${theme.color.uploadDocumentBg} 12px
-  )
-  `};
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+
+  &:hover {
+    color: ${({ theme }) => theme.color["primary"]};
+  }
+
+  ${({ theme, $dashed }) =>
+    $dashed
+      ? css`
+          border: 2px dashed ${theme.color.uploadDocumentBg};
+          &:hover {
+            background-color: ${theme.color.uploadDocumentBg};
+          }
+        `
+      : css`
+          background: ${stripes(theme.color.white, theme.color.uploadDocumentBg)};
+
+          /* A gradient cannot be transitioned, so the darker stripes sit on a
+             layer of their own that fades in. */
+          position: relative;
+          isolation: isolate;
+          &::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            border-radius: inherit;
+            background: ${stripes(theme.color.white, theme.color.uploadDocumentBgHover)};
+            opacity: 0;
+            transition: opacity 0.15s;
+          }
+          &:hover::before {
+            opacity: 1;
+          }
+        `}
 `;
 
 /** The solid export glyph reads larger than the others at the same size, so it is 1px smaller. */
