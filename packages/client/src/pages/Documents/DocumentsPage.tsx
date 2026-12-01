@@ -11,6 +11,7 @@ import React, { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState }
 import { DocumentRow } from "./DocumentRow/DocumentRow";
 import { DocumentsTableHeader } from "./DocumentsTableHeader";
 import { useAppSelector } from "redux/hooks";
+import { canManageResourceDocument } from "utils/canManageResourceDocument";
 import {
   StyledDocumentsColumn,
   StyledDocumentsContent,
@@ -32,21 +33,9 @@ export const DocumentsPage: React.FC = ({}) => {
   const { data: userData } = useUserQuery(true);
   const isAdminOrOwner =
     userData?.role === UserEnums.Role.Owner || userData?.role === UserEnums.Role.Admin;
-  const assignedResourceIds = useMemo(
-    () => userData?.resourceRights?.map((r) => r.resource.id) ?? [],
-    [userData],
-  );
   const canManageDocument = useCallback(
-    (resourceId: string | false): boolean => {
-      if (isAdminOrOwner) {
-        return true;
-      }
-      if (userData?.role !== UserEnums.Role.Editor) {
-        return false;
-      }
-      return resourceId !== false && assignedResourceIds.includes(resourceId);
-    },
-    [isAdminOrOwner, userData, assignedResourceIds],
+    (resourceId: string | false): boolean => canManageResourceDocument(userData, resourceId),
+    [userData],
   );
 
   // documents page is the management hub - always refetch on entry so edits

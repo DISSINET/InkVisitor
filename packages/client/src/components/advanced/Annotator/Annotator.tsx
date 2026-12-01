@@ -1941,7 +1941,7 @@ export const TextAnnotator = ({
             editActionsVisible={editActions.visible}
             editActionsDisabled={editActions.disabled}
             onDiscard={() => {
-              if (dataDocument?.content) {
+              if (dataDocument?.content !== undefined) {
                 annotator?.updateText(dataDocument.content);
                 setLocalTextContent(dataDocument.content);
                 dropHitsOnEdit();
