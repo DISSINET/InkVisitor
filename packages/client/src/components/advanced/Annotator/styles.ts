@@ -1,26 +1,32 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import styled from "styled-components";
+import { SCROLLBAR_SIZE } from "Theme/constants";
 import { squircle } from "Theme/squircle";
 
-/** Defined before viewport so the parent can target it on hover. */
+/**
+ * Defined before viewport so the parent can target it on hover. Drawn like the
+ * app's native scrollbar thumb: 7px wide in the 11px strip, fully round.
+ */
 export const StyledScrollerCursor = styled.div`
-  cursor: move;
   position: absolute;
-  width: 10px;
+  width: 7px;
   left: 50%;
   transform: translateX(-50%);
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
-  background-color: ${({ theme }) => theme.color.gray[600]};
+  border-radius: ${({ theme }) => theme.borderRadius.full};
+  background-color: ${({ theme }) => theme.color.gray[500]};
 
-  transition: background-color 0.5s ease;
+  transition: background-color 0.2s ease;
 `;
 
+/**
+ * The track is transparent like the app's native scrollbars. Strip plus margin
+ * stay at 16px, inside the W_SCROLL the canvas leaves for them; the vertical
+ * margins are the gap the native track keeps from the box ends.
+ */
 export const StyledScrollerViewport = styled.div`
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
   position: relative;
-  width: 10px;
-  margin-left: 0.6rem;
-  background-color: ${({ theme }) => theme.color.gray[200]};
+  width: ${SCROLLBAR_SIZE}px;
+  margin: 5px 0 5px 5px;
 
   /* transition: background-color 0.3s ease; */
   /* &:hover {

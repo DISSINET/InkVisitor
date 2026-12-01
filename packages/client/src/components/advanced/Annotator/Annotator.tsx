@@ -363,6 +363,36 @@ export const TextAnnotator = ({
   const scroller = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLCanvasElement>(null);
 
+  // The scroller thumb sits after the canvases, whose widths come from font
+  // measurement and are fractional, so at a zoom like 125% its edges fall
+  // between device pixels and blur. Native scrollbars draw on whole device
+  // pixels; this rounds the thumb's width and left edge the same way. Only the
+  // horizontal axis is touched, Scroller owns the thumb's height and top.
+  useLayoutEffect(() => {
+    const viewport = scroller.current;
+    const thumb = viewport?.firstElementChild;
+    const wrapper = viewport?.parentElement;
+    if (!(thumb instanceof HTMLElement) || !wrapper) return;
+    const snap = () => {
+      const dpr = window.devicePixelRatio;
+      thumb.style.width = "";
+      thumb.style.marginLeft = "";
+      const width = thumb.getBoundingClientRect().width;
+      thumb.style.width = `${Math.round(width * dpr) / dpr}px`;
+      const x = thumb.getBoundingClientRect().x;
+      thumb.style.marginLeft = `${Math.round(x * dpr) / dpr - x}px`;
+    };
+    snap();
+    const observer = new ResizeObserver(snap);
+    observer.observe(wrapper);
+    // a zoom change resizes the window but can leave the wrapper's CSS size as is
+    window.addEventListener("resize", snap);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", snap);
+    };
+  }, [dataDocumentError]);
+
   const [isFindOpen, setIsFindOpen] = useState(false);
   const [isSecondStepOpen, setIsSecondStepOpen] = useState(false);
   const findInputRef = useRef<HTMLInputElement | null>(null);
