@@ -45,7 +45,11 @@ export const ROW_FLASH_DURATION_MS = 1750;
 /** Clear React flash state shortly after CSS animation ends */
 export const ROW_FLASH_CLEAR_AFTER_MS = ROW_FLASH_DELAY_MS + ROW_FLASH_DURATION_MS + 120;
 
-export const StyledTableWrapper = styled.div`
+interface StyledTableWrapper {
+  /** Rendered height of the header row, which the frame extends past the table. */
+  $headerHeight: number;
+}
+export const StyledTableWrapper = styled.div<StyledTableWrapper>`
   position: relative;
   display: block;
   /* hugs the table and centres in the full-width box, and stays the scroll
@@ -58,9 +62,23 @@ export const StyledTableWrapper = styled.div`
      runs to the bottom edge. */
   max-height: calc(100vh - ${heightHeader / 10}rem - ${BOX_HEADER_HEIGHT / 10}rem);
   overflow: auto;
-  /* only the top rounds here: the bottom edge is a scroll boundary that falls
-     mid-row, so the last row rounds its own corners instead */
-  border-radius: ${({ theme }) => `${theme.borderRadius.default} ${theme.borderRadius.default} 0 0`};
+  /* The frame and its rounding belong to this box, not to the table cells. The
+     vertical scrollbar sits inside the frame, to the right of the table, so a
+     corner rounded on a header cell would leave a notch that the rows scrolling
+     under the header show through. */
+  border: 1px solid ${({ theme }) => theme.color["gray"][400]};
+  border-radius: ${({ theme }) => theme.borderRadius.default};
+  /* the header band continues over the scrollbar column; a scroll container
+     keeps its own background in place while the content scrolls */
+  background: ${({ theme, $headerHeight }) =>
+    `linear-gradient(
+      ${theme.color.tableHeaderBg} ${$headerHeight - 1}px,
+      ${theme.color["gray"][400]} ${$headerHeight - 1}px ${$headerHeight}px,
+      transparent ${$headerHeight}px
+    )`};
+  &::-webkit-scrollbar-track:vertical {
+    margin-top: ${({ $headerHeight }) => $headerHeight}px;
+  }
 `;
 
 /*
@@ -88,15 +106,9 @@ export const StyledTable = styled.table`
     `,
   )}
 
-  tbody tr:last-child td:first-child {
-    border-bottom-left-radius: ${({ theme }) => theme.borderRadius.default};
-  }
-  tbody tr:last-child td:last-child {
-    border-bottom-right-radius: ${({ theme }) => theme.borderRadius.default};
-  }
-  /* the role accent bar is painted inside the cell, so it needs the same curve */
-  tbody tr:last-child td:first-child::before {
-    border-bottom-left-radius: inherit;
+  /* the wrapper's frame draws the bottom edge below the last row */
+  tbody tr:last-child td {
+    border-bottom: 0;
   }
 `;
 export const StyledTHead = styled.thead`
@@ -117,7 +129,6 @@ export const StyledTh = styled.th`
   top: 0;
   z-index: 1;
   background-color: ${({ theme }) => theme.color.tableHeaderBg};
-  border-top: 1px solid ${({ theme }) => theme.color["gray"][400]};
   border-bottom: 1px solid ${({ theme }) => theme.color["gray"][400]};
 
   &:first-child {
@@ -126,32 +137,6 @@ export const StyledTh = styled.th`
     z-index: 2;
     padding-left: ${({ theme }) => theme.space[2]};
     padding-right: ${({ theme }) => theme.space[2]};
-    border-left: 1px solid ${({ theme }) => theme.color["gray"][400]};
-    border-top-left-radius: ${({ theme }) => theme.borderRadius.default};
-  }
-
-  &:last-child {
-    border-right: 1px solid ${({ theme }) => theme.color["gray"][400]};
-    border-top-right-radius: ${({ theme }) => theme.borderRadius.default};
-  }
-  /* The wrapper's rounded clip sits past the vertical scrollbar, not at this
-     corner, so rows scrolling under the header would show outside its curve.
-     This fills the corner outside the curve with the page colour. Its negative
-     z-index puts it under the caption, inside the header cell's stacking context. */
-  &:last-child::before {
-    content: "";
-    position: absolute;
-    top: -1px;
-    right: -1px;
-    width: ${({ theme }) => theme.borderRadius.default};
-    height: ${({ theme }) => theme.borderRadius.default};
-    z-index: -1;
-    pointer-events: none;
-    background: radial-gradient(
-      circle at 0 100%,
-      transparent ${({ theme }) => theme.borderRadius.default},
-      ${({ theme }) => theme.color.pageBg} calc(${({ theme }) => theme.borderRadius.default} + 0.5px)
-    );
   }
 `;
 
@@ -213,10 +198,6 @@ export const StyledTd = styled.td<StyledTd>`
      border set on <tr> */
   border-bottom: 1px solid ${({ theme }) => theme.color["gray"][400]};
 
-  &:last-child {
-    border-right: 1px solid ${({ theme }) => theme.color["gray"][400]};
-  }
-
   /* dims the contents rather than the cell: the cell's own background has to
      stay opaque for the sticky column to cover what scrolls beneath it */
   ${({ $isInactive }) =>
@@ -231,7 +212,6 @@ export const StyledTd = styled.td<StyledTd>`
     position: sticky;
     left: 0;
     z-index: 1;
-    border-left: 1px solid ${({ theme }) => theme.color["gray"][400]};
   }
 
   ${({ $roleAccent, theme }) =>
@@ -424,10 +404,6 @@ export const StyledRoleBadgeWrap = styled.div`
 `;
 
 export const StyledEmptyCell = styled.td`
-  border: 1px solid ${({ theme }) => theme.color["gray"][400]};
-  border-top: 0;
-  border-bottom-left-radius: ${({ theme }) => theme.borderRadius.default};
-  border-bottom-right-radius: ${({ theme }) => theme.borderRadius.default};
   padding: ${({ theme }) => theme.space[8]};
   text-align: center;
   font-size: ${({ theme }) => theme.fontSize["sm"]};
