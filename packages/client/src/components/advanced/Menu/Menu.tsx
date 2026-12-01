@@ -1,5 +1,4 @@
 import { UserEnums } from "@inkvisitor/shared/enums";
-import { config, useSpring } from "@react-spring/web";
 import { Button } from "components/basic/Button/Button";
 import React, { useState } from "react";
 import { BiLogOut } from "react-icons/bi";
@@ -16,7 +15,7 @@ import {
 import { PiSealCheckFill } from "react-icons/pi";
 import { RiLayoutMasonryLine } from "react-icons/ri";
 import { TbSettings } from "react-icons/tb";
-import { IcoChevronDown, IcoMapMarked } from "Theme/icons";
+import { IcoMapMarked } from "Theme/icons";
 import { GeocodingSettingsModal } from "pages/Geocoding/containers/modals/GeocodingSettingsModal";
 import { useGeocodingConfig } from "pages/Geocoding/hooks/useGeocodingConfig";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -24,7 +23,6 @@ import { ButtonSize, IPage } from "types";
 import { GlobalValidationsModal } from "../GlobalValidationsModal/GlobalValidationsModal";
 import { MenuItem } from "./MenuItem";
 import {
-  StyledMenuChevron,
   StyledMenuDivider,
   StyledMenuGroup,
   StyledMenuGroupWrapper,
@@ -202,11 +200,6 @@ export const Menu: React.FC<Menu> = ({
       />
     ));
 
-  const flipChevron = useSpring({
-    transform: menuOpen ? "rotate(180deg)" : "rotate(0deg)",
-    config: config.stiff,
-  });
-
   const filteredSettingsPages = filterByRole(settingsPages);
   const filteredToolsPages = filterByRole(toolsPages);
 
@@ -224,11 +217,6 @@ export const Menu: React.FC<Menu> = ({
             <StyledMenuIcon>
               <FaBars size={14} />
             </StyledMenuIcon>
-          }
-          iconRight={
-            <StyledMenuChevron style={flipChevron}>
-              <IcoChevronDown size={10} />
-            </StyledMenuChevron>
           }
           label="Menu"
           noIconMargin

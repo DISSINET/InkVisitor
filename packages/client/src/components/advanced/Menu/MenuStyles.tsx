@@ -1,18 +1,10 @@
-import { animated } from "@react-spring/web";
 import { InvertedBgColor } from "Theme/theme";
-import styled from "styled-components";
+import styled, { keyframes } from "styled-components";
 
 export const StyledMenuIcon = styled.div`
   display: flex;
   align-items: center;
   margin-right: ${({ theme }) => theme.space[2]};
-`;
-
-/** Flips to point up while the menu is open below the button. */
-export const StyledMenuChevron = styled(animated.div)`
-  display: flex;
-  align-items: center;
-  margin-left: ${({ theme }) => theme.space[1]};
 `;
 
 export const StyledMenuGroupWrapper = styled.div`
@@ -25,7 +17,23 @@ export const StyledMenuGroupWrapper = styled.div`
   min-width: 20rem;
 `;
 
+/** The panel mounts on open, so this runs each time the menu opens. */
+const menuGroupEnter = keyframes`
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+`;
+
 export const StyledMenuGroup = styled.div`
+  animation: ${menuGroupEnter} 150ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
