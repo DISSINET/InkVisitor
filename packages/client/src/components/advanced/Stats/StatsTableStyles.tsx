@@ -1,3 +1,4 @@
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 
 interface StyledTableContainer {
@@ -32,7 +33,7 @@ export const StyledTableContainer = styled.div<StyledTableContainer>`
     margin-left: ${({ $scrollbarLeftInset = 0 }) => $scrollbarLeftInset}px;
   }
   border: 1px solid ${({ theme }) => theme.color.gray[200]};
-  border-radius: ${({ theme }) => theme.borderRadius.md};
+  ${({ theme }) => squircle(theme.borderRadius.md, theme.borderRadius.lg)}
   color: ${({ theme }) => theme.color.gray[900]};
 `;
 
