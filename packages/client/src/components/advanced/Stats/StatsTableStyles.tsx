@@ -5,6 +5,8 @@ interface StyledTableContainer {
   $width: number;
   /** Height of the pinned header and totals row, which the vertical scrollbar starts below. */
   $scrollbarTopInset?: number;
+  /** Width of the two pinned columns, which the horizontal scrollbar starts after. */
+  $scrollbarLeftInset?: number;
 }
 export const StyledTableContainer = styled.div<StyledTableContainer>`
   /* display: flex; */
@@ -21,10 +23,13 @@ export const StyledTableContainer = styled.div<StyledTableContainer>`
   /* the box is exactly as wide as the table, so a vertical scrollbar drawn
      inside it would push the table into a horizontal scroll of its own */
   scrollbar-gutter: stable;
-  /* the pinned rows never scroll, so the vertical track runs along the rows
-     that do; Firefox draws its own scrollbar and keeps the full-height track */
+  /* the pinned rows and columns never scroll, so each track runs along the
+     part that does; Firefox draws its own scrollbars and keeps full tracks */
   &::-webkit-scrollbar-track:vertical {
     margin-top: ${({ $scrollbarTopInset = 0 }) => $scrollbarTopInset}px;
+  }
+  &::-webkit-scrollbar-track:horizontal {
+    margin-left: ${({ $scrollbarLeftInset = 0 }) => $scrollbarLeftInset}px;
   }
   border: 1px solid ${({ theme }) => theme.color.gray[200]};
   border-radius: ${({ theme }) => theme.borderRadius.md};
