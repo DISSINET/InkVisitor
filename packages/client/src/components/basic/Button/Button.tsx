@@ -104,11 +104,11 @@ export const Button: React.FC<ButtonProps> = ({
   const defaults = useButtonDefaults();
   const size = sizeProp ?? (hasLabel ? defaults.size : undefined) ?? ButtonSize.Small;
   const baseShape = shapeProp ?? (hasLabel ? defaults.shape : undefined) ?? "rounded-sm";
-  // an icon-only button with no fill of its own shows a shape only through its
-  // hover tint, which reads as a circle; sharp and one-sided shapes belong to
-  // button groups and keep their edges
+  // an icon-only button drawn with no fill and no border shows a shape only
+  // through its hover tint, which reads as a circle; sharp and one-sided shapes
+  // belong to button groups and keep their edges
   const shape =
-    !hasLabel && icon !== undefined && noBackground && !noHoverBackground
+    !hasLabel && icon !== undefined && noBackground && noBorder && !noHoverBackground
       ? roundIconShape(baseShape)
       : baseShape;
   const textRegular = textRegularProp ?? defaults.textRegular ?? false;
