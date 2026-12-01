@@ -129,8 +129,10 @@ export const UserList: React.FC<UserList> = React.memo(() => {
   const userMutation = useMutation({
     mutationFn: async (userChanges: Partial<Omit<IUser, "id">> & { id: IUser["id"] }) =>
       await api.usersUpdate(userChanges.id, userChanges),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
+      // the page header and audit tables read the single-user entry, not the list
+      queryClient.invalidateQueries({ queryKey: ["user", variables.id] });
     },
   });
 
