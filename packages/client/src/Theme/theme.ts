@@ -108,6 +108,7 @@ const theme = {
     tableCheckedRow: "#e6eafa", // blue 50
     focusedCheckbox: "rgba(9,16,52,0.1)",
     uploadDocumentBg: "#CCD5F4",
+    uploadDocumentBgHover: "#B3C0EE",
 
     explorerHeader: "#4C5DAE",
     headerTextColor: " #fff",
