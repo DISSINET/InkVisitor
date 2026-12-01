@@ -1,4 +1,5 @@
 import { BOX_HEADER_HEIGHT } from "Theme/constants";
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 import { IcoCloseAll, IcoCloseVsc, IcoSquareHalf } from "Theme/icons";
 import { thinScrollbar } from "Theme/thinScrollbar";
@@ -207,6 +208,7 @@ export const StyledSearchRunCell = styled.div`
     justify-content: center;
     gap: 0.1rem;
     min-width: 6.4rem;
+    ${({ theme }) => squircle(theme.borderRadius["rounded-sm"], theme.borderRadius["lg"])}
   }
   && button span {
     margin-left: 0;
