@@ -81,8 +81,12 @@ export const StyledAnnotatorDoneButton = styled.div`
   transform: translate(0, -48%);
   z-index: 101;
   color: ${({ theme }) => theme.color.primary};
-  border-radius: ${({ theme }) => theme.borderRadius["rounded-xl"]};
+  ${({ theme }) => squircle(theme.borderRadius["rounded-xl"], theme.borderRadius.lg)}
   background-color: ${({ theme }) => theme.color.blue[100]};
+  /* the button's hover tint follows the same outline as this backing */
+  && button {
+    ${({ theme }) => squircle(theme.borderRadius["rounded-xl"], theme.borderRadius.lg)}
+  }
 `;
 
 export const StyledAnnotatorMenu = styled.div<StyledAnnotatorMenuProps>`
