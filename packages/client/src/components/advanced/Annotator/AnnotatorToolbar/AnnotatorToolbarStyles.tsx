@@ -43,6 +43,9 @@ export const StyledAnnotatorToolbarCluster = styled.div`
   align-items: center;
   gap: ${({ theme }) => theme.space[2]};
   padding: ${({ theme }) => theme.space[1]};
+  /* tall enough for the go-to-paragraph field (an input is space 10 high), so
+     the cluster keeps one height whether the field or its button shows */
+  min-height: ${({ theme }) => `calc(${theme.space[10]} + 2 * ${theme.space[1]})`};
   border-radius: ${({ theme }) => theme.borderRadius["rounded-md"]};
   background-color: ${({ theme }) => theme.color.blue[100]};
   box-shadow:

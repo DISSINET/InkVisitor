@@ -2,10 +2,17 @@ import { animated } from "@react-spring/web";
 import { InvertedBgColor } from "Theme/theme";
 import styled from "styled-components";
 
-export const StyledMenuIcon = styled(animated.div)`
+export const StyledMenuIcon = styled.div`
   display: flex;
   align-items: center;
   margin-right: ${({ theme }) => theme.space[2]};
+`;
+
+/** Flips to point up while the menu is open below the button. */
+export const StyledMenuChevron = styled(animated.div)`
+  display: flex;
+  align-items: center;
+  margin-left: ${({ theme }) => theme.space[1]};
 `;
 
 export const StyledMenuGroupWrapper = styled.div`

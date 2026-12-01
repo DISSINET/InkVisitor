@@ -16,7 +16,7 @@ import {
 import { PiSealCheckFill } from "react-icons/pi";
 import { RiLayoutMasonryLine } from "react-icons/ri";
 import { TbSettings } from "react-icons/tb";
-import { IcoMapMarked } from "Theme/icons";
+import { IcoChevronDown, IcoMapMarked } from "Theme/icons";
 import { GeocodingSettingsModal } from "pages/Geocoding/containers/modals/GeocodingSettingsModal";
 import { useGeocodingConfig } from "pages/Geocoding/hooks/useGeocodingConfig";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -24,6 +24,7 @@ import { ButtonSize, IPage } from "types";
 import { GlobalValidationsModal } from "../GlobalValidationsModal/GlobalValidationsModal";
 import { MenuItem } from "./MenuItem";
 import {
+  StyledMenuChevron,
   StyledMenuDivider,
   StyledMenuGroup,
   StyledMenuGroupWrapper,
@@ -201,8 +202,8 @@ export const Menu: React.FC<Menu> = ({
       />
     ));
 
-  const rotateMenuIcon = useSpring({
-    transform: menuOpen ? "rotate(90deg)" : "rotate(0deg)",
+  const flipChevron = useSpring({
+    transform: menuOpen ? "rotate(180deg)" : "rotate(0deg)",
     config: config.stiff,
   });
 
@@ -220,9 +221,14 @@ export const Menu: React.FC<Menu> = ({
       >
         <Button
           icon={
-            <StyledMenuIcon style={rotateMenuIcon}>
+            <StyledMenuIcon>
               <FaBars size={14} />
             </StyledMenuIcon>
+          }
+          iconRight={
+            <StyledMenuChevron style={flipChevron}>
+              <IcoChevronDown size={10} />
+            </StyledMenuChevron>
           }
           label="Menu"
           noIconMargin

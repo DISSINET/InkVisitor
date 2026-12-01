@@ -134,6 +134,25 @@ export const StyledTh = styled.th`
     border-right: 1px solid ${({ theme }) => theme.color["gray"][400]};
     border-top-right-radius: ${({ theme }) => theme.borderRadius.default};
   }
+  /* The wrapper's rounded clip sits past the vertical scrollbar, not at this
+     corner, so rows scrolling under the header would show outside its curve.
+     This fills the corner outside the curve with the page colour. Its negative
+     z-index puts it under the caption, inside the header cell's stacking context. */
+  &:last-child::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    width: ${({ theme }) => theme.borderRadius.default};
+    height: ${({ theme }) => theme.borderRadius.default};
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(
+      circle at 0 100%,
+      transparent ${({ theme }) => theme.borderRadius.default},
+      ${({ theme }) => theme.color.pageBg} calc(${({ theme }) => theme.borderRadius.default} + 0.5px)
+    );
+  }
 `;
 
 export type UserListRowFlash = "activate" | "deactivate" | "role" | false;
