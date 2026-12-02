@@ -59,7 +59,8 @@ export interface ImportPlan {
   relations: Relation.IRelation[];
   // database entities the input refers to, for showing them in the preview
   existingEntities: Record<string, IEntity>;
-  // Values the import made for slots naming a stored Value (see validateImport)
+  // Values that sit in a slot: the ones the import made for slots naming a
+  // stored Value, and the batch Values a slot names (see validateImport)
   valueCopyIds: string[];
 }
 

@@ -150,6 +150,13 @@ export const validateImport = async (
     });
   }
 
+  // A batch Value a slot names belongs to that slot, as a copy does: it gets
+  // no tab, so it cannot be left out of the import while the slot holds it
+  // (an "NA" reference value records that the resource was checked)
+  const slotValueIds = unique(
+    refs.filter((ref) => batch.get(ref.id)?.class === EntityEnums.Class.Value).map((ref) => ref.id)
+  );
+
   return {
     errors,
     notes: byEntity(notes),
@@ -157,7 +164,7 @@ export const validateImport = async (
       entities: [...valueCopies, ...territories.ordered.map(({ entity }) => entity)],
       relations: relations.relations,
       existingEntities: Object.fromEntries(existing),
-      valueCopyIds: valueCopies.map((copy) => copy.id),
+      valueCopyIds: [...valueCopies.map((copy) => copy.id), ...slotValueIds],
     },
   };
 };

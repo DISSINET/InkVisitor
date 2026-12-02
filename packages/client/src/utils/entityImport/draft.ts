@@ -23,9 +23,9 @@ export interface ImportDraft {
   // the whole group the relation will join, but only the draft relation is
   // written, and the server merges the groups
   storedSynonyms?: Record<string, string[]>;
-  // Values made for slots naming a stored Value: like a copy Detail makes on a
-  // drop, they get no tab, show in their slot and are created only while a
-  // draft still points at them
+  // Values that sit in a slot, made for one naming a stored Value or given in
+  // the input: like a copy Detail makes on a drop, they get no tab, show in
+  // their slot and are created only while a draft still points at them
   valueCopyIds?: string[];
 }
 

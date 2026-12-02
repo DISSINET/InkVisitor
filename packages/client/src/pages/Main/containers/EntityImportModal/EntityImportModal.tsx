@@ -260,7 +260,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     ]);
   };
 
-  // the indexes count tabs; the Value copies, which have none, stay first
+  // the indexes count tabs; the Values in slots, which have none, stay first
   const handleMoveTab = useCallback(
     (dragIndex: number, hoverIndex: number) =>
       setDraft((current) => {
@@ -328,7 +328,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
 
     if (result.status === "created") {
       onImported(plan.entities);
-      // the Value copies were made by the import, not given in the input
+      // the Values that sit in a slot have no tab and are counted apart
       const copyCount = plan.entities.filter((entity) =>
         draft.valueCopyIds?.includes(entity.id),
       ).length;
