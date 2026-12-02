@@ -1,15 +1,20 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import { IDocument, IEntity } from "@inkvisitor/shared/types";
-import { Button, Loader } from "components";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import api from "api";
+import { Button, Loader, Submit } from "components";
 import {
   DocumentModalExport,
   DocumentTitle,
   EntitySuggester,
   EntityTag,
 } from "components/advanced";
-import React, { useState } from "react";
+import { useUserQuery } from "hooks/react-query";
+import React, { useRef, useState } from "react";
 import { FaDownload } from "react-icons/fa";
 import { toast } from "react-toastify";
+import { canManageResourceDocument } from "utils/canManageResourceDocument";
+import { createEmptyDocument } from "utils/createEmptyDocument";
 import {
   StyledAnnotatorHeader,
   StyledAnnotatorHeaderResource,
@@ -17,6 +22,9 @@ import {
   StyledInfoText,
   StyledLoadingDocument,
 } from "./AnnotatorBoxStyles";
+
+// a document needs a title, so an unlabelled resource lends its id
+const resourceName = (resource: IEntity): string => resource.labels[0] || resource.id;
 
 interface AnnotatorBoxHeader {
   selectedResource: IEntity | false;
@@ -43,6 +51,43 @@ export const AnnotatorBoxHeader: React.FC<AnnotatorBoxHeader> = ({
   canEditDocument,
 }) => {
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const [resourceToCreateDocumentFor, setResourceToCreateDocumentFor] = useState<IEntity | false>(
+    false,
+  );
+
+  const queryClient = useQueryClient();
+  const { data: userData } = useUserQuery();
+
+  // A document uploaded for a resource it could not yet be linked to; a retry
+  // links it instead of uploading another one.
+  const unlinkedDocumentRef = useRef<{ resourceId: string; documentId: string } | null>(null);
+
+  // The document gets the resource's label as its title and starts with no
+  // text; it opens in the annotator, where its text is typed or pasted in
+  // text edit mode.
+  const createEmptyDocumentMutation = useMutation({
+    mutationFn: async (resource: IEntity) => {
+      let documentId =
+        unlinkedDocumentRef.current?.resourceId === resource.id
+          ? unlinkedDocumentRef.current.documentId
+          : undefined;
+      if (!documentId) {
+        documentId = await createEmptyDocument(resourceName(resource));
+        unlinkedDocumentRef.current = { resourceId: resource.id, documentId };
+      }
+      await api.entityUpdate(resource.id, { data: { documentId } });
+      unlinkedDocumentRef.current = null;
+    },
+    onSuccess: async (_data, resource) => {
+      queryClient.invalidateQueries({ queryKey: ["documents"] });
+      queryClient.invalidateQueries({ queryKey: ["entity", resource.id] });
+      // the resource has to be among the resources with a document before it
+      // is selected, as the annotator looks the selected id up in that list
+      await queryClient.invalidateQueries({ queryKey: ["resourcesWithDocuments"] });
+      setResourceToCreateDocumentFor(false);
+      setSelectedResourceId(resource.id);
+    },
+  });
 
   return (
     <StyledAnnotatorHeader>
@@ -55,6 +100,8 @@ export const AnnotatorBoxHeader: React.FC<AnnotatorBoxHeader> = ({
             onPicked={(entity) => {
               if (resources.some((r) => r.id === entity.id)) {
                 setSelectedResourceId(entity.id);
+              } else if (canManageResourceDocument(userData, entity.id)) {
+                setResourceToCreateDocumentFor(entity);
               } else {
                 toast.warning("Resource does not have a document");
               }
@@ -113,6 +160,22 @@ export const AnnotatorBoxHeader: React.FC<AnnotatorBoxHeader> = ({
           onClose={() => setShowExportModal(false)}
         />
       )}
+
+      <Submit
+        title="Create empty document"
+        text={`Resource "${
+          resourceToCreateDocumentFor ? resourceName(resourceToCreateDocumentFor) : ""
+        }" does not have a document. Create an empty one? Its text can then be typed or pasted in text edit mode.`}
+        show={resourceToCreateDocumentFor !== false}
+        submitLabel="Create"
+        submitColor="primary"
+        loading={createEmptyDocumentMutation.isPending}
+        onSubmit={() =>
+          resourceToCreateDocumentFor &&
+          createEmptyDocumentMutation.mutate(resourceToCreateDocumentFor)
+        }
+        onCancel={() => setResourceToCreateDocumentFor(false)}
+      />
     </StyledAnnotatorHeader>
   );
 };

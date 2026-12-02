@@ -11,13 +11,18 @@ import React, { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState }
 import { DocumentRow } from "./DocumentRow/DocumentRow";
 import { DocumentsTableHeader } from "./DocumentsTableHeader";
 import { useAppSelector } from "redux/hooks";
+import { IcoPlusBold, IcoUpload } from "Theme/icons";
+import { canManageResourceDocument } from "utils/canManageResourceDocument";
+import { createEmptyDocument } from "utils/createEmptyDocument";
 import {
   StyledDocumentsColumn,
   StyledDocumentsContent,
   StyledGrid,
   StyledGridScrollArea,
+  StyledInputRow,
   StyledInputWrap,
 } from "./DocumentsPageStyles";
+import { DocumentCreateModal } from "./DocumentCreateModal";
 import { compareDocuments } from "./utils";
 import { DocumentSortField, DocumentSortState, DocumentWithResource } from "./types";
 
@@ -32,21 +37,9 @@ export const DocumentsPage: React.FC = ({}) => {
   const { data: userData } = useUserQuery(true);
   const isAdminOrOwner =
     userData?.role === UserEnums.Role.Owner || userData?.role === UserEnums.Role.Admin;
-  const assignedResourceIds = useMemo(
-    () => userData?.resourceRights?.map((r) => r.resource.id) ?? [],
-    [userData],
-  );
   const canManageDocument = useCallback(
-    (resourceId: string | false): boolean => {
-      if (isAdminOrOwner) {
-        return true;
-      }
-      if (userData?.role !== UserEnums.Role.Editor) {
-        return false;
-      }
-      return resourceId !== false && assignedResourceIds.includes(resourceId);
-    },
-    [isAdminOrOwner, userData, assignedResourceIds],
+    (resourceId: string | false): boolean => canManageResourceDocument(userData, resourceId),
+    [userData],
   );
 
   // documents page is the management hub - always refetch on entry so edits
@@ -198,6 +191,18 @@ export const DocumentsPage: React.FC = ({}) => {
     (item) => item.document.id === openedDocumentId,
   )?.resource;
 
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  // the new document opens straight away, so its text can be pasted in
+  const createEmptyDocumentMutation = useMutation({
+    mutationFn: createEmptyDocument,
+    onSuccess: (documentId) => {
+      queryClient.invalidateQueries({ queryKey: ["documents"] });
+      setShowCreateModal(false);
+      setOpenedDocumentId(documentId);
+    },
+  });
+
   const handleDocumentOpen = (id: string) => {
     setOpenedDocumentId(id);
   };
@@ -283,8 +288,11 @@ export const DocumentsPage: React.FC = ({}) => {
                 </StyledGrid>
               </StyledGridScrollArea>
               {isAdminOrOwner && (
-                <StyledInputWrap onClick={() => inputRef.current?.click()}>
-                  Upload document
+                <StyledInputRow>
+                  <StyledInputWrap type="button" onClick={() => inputRef.current?.click()}>
+                    <IcoUpload />
+                    Upload document
+                  </StyledInputWrap>
                   <input
                     ref={inputRef}
                     type="file"
@@ -293,7 +301,11 @@ export const DocumentsPage: React.FC = ({}) => {
                     onChange={handleFileChange}
                     hidden
                   />
-                </StyledInputWrap>
+                  <StyledInputWrap type="button" $dashed onClick={() => setShowCreateModal(true)}>
+                    <IcoPlusBold />
+                    Create empty document
+                  </StyledInputWrap>
+                </StyledInputRow>
               )}
 
               <Loader show={resourcesIsFetching} size={50} />
@@ -313,6 +325,13 @@ export const DocumentsPage: React.FC = ({}) => {
       )}
       {exportedDocuments.length > 0 && (
         <DocumentModalExport documents={exportedDocuments} onClose={handleModalClose} />
+      )}
+      {showCreateModal && (
+        <DocumentCreateModal
+          onCreate={(title) => createEmptyDocumentMutation.mutate(title)}
+          onClose={() => setShowCreateModal(false)}
+          isLoading={createEmptyDocumentMutation.isPending}
+        />
       )}
 
       <Submit

@@ -166,6 +166,16 @@ describe("Document.removeAnchors", () => {
   });
 });
 
+describe("Document.isValid", () => {
+  it("accepts a titled document with empty content", () => {
+    expect(new Document({ title: "blank", content: "" }).isValid()).toBe(true);
+  });
+
+  it("rejects a document without a title", () => {
+    expect(new Document({ title: "", content: "text" }).isValid()).toBe(false);
+  });
+});
+
 describe("Document.buildAnchorsTree", () => {
   const content = `header: /,/.
     <tag1>

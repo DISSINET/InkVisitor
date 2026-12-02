@@ -271,9 +271,28 @@ export const TextAnnotator = ({
 
   // A newly opened document starts in highlight mode; switching territories
   // within the same document keeps the user's mode (#3326).
+  const emptyDocumentModeSetForIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     setAnnotatorMode(EditMode.HIGHLIGHT);
+    emptyDocumentModeSetForIdRef.current = undefined;
   }, [documentId]);
+
+  // An empty document has nothing to highlight, so it opens in XML mode for its
+  // text to be typed or pasted in. This happens once per opened document, so a
+  // user who leaves XML mode is not sent back to it when the document refetches.
+  useEffect(() => {
+    if (
+      !canEditDocument ||
+      !documentId ||
+      dataDocument?.id !== documentId ||
+      dataDocument.content !== "" ||
+      emptyDocumentModeSetForIdRef.current === documentId
+    ) {
+      return;
+    }
+    emptyDocumentModeSetForIdRef.current = documentId;
+    setAnnotatorMode(EditMode.RAW);
+  }, [documentId, dataDocument, canEditDocument]);
 
   const mergeSavedDocumentIntoCache = useCallback(
     (variables: { id: string; doc: Partial<IDocument> }) => {
@@ -1971,7 +1990,7 @@ export const TextAnnotator = ({
             editActionsVisible={editActions.visible}
             editActionsDisabled={editActions.disabled}
             onDiscard={() => {
-              if (dataDocument?.content) {
+              if (dataDocument?.content !== undefined) {
                 annotator?.updateText(dataDocument.content);
                 setLocalTextContent(dataDocument.content);
                 dropHitsOnEdit();

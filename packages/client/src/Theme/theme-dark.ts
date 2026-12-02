@@ -91,6 +91,7 @@ const darkTheme = {
     tableCheckedRow: "#1a2650",
     focusedCheckbox: "rgba(246,246,255,0.1)",
     uploadDocumentBg: "#22315a",
+    uploadDocumentBgHover: "#2e4279",
 
     statsChartCursor: "rgba(246, 246, 255, 0.08)", // gentle primary tint for hovered column
 
