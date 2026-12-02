@@ -33,6 +33,7 @@ import { TbHomeMove } from "react-icons/tb";
 import { toast } from "react-toastify";
 import { DropdownItem } from "@inkvisitor/shared/types";
 import { DUPLICATE_LABEL_MESSAGE, isDuplicateLabel } from "utils/entityLabels";
+import { LOGICAL_TYPE_CLASSES } from "pages/Query/Query/utils";
 import {
   StyledDetailContentRow,
   StyledDetailContentRowLabel,
@@ -448,7 +449,8 @@ export const EntityDetailFormSection: React.FC<EntityDetailFormSection> = ({
             </StyledDetailContentRow>
           )}
 
-          {actantMode === "entity" && entity.data?.logicalType && (
+          {/* shown with nothing selected on an entity saved without a logical type */}
+          {LOGICAL_TYPE_CLASSES.includes(entity.class) && (
             <StyledDetailContentRow>
               <StyledDetailContentRowLabel>Logical Type</StyledDetailContentRowLabel>
               <StyledDetailContentRowValue>
