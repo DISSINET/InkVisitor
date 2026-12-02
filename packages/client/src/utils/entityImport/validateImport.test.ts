@@ -1,5 +1,6 @@
 import { EntityEnums, RelationEnums, UserEnums } from "@inkvisitor/shared/enums";
 import { IEntity } from "@inkvisitor/shared/types";
+import { draftFromPlan, draftToImportJson, tabEntities } from "./draft";
 import { validateImport } from "./validateImport";
 
 const existingEntity = (id: string, entityClass: EntityEnums.Class) =>
@@ -173,6 +174,29 @@ describe("validateImport", () => {
     expect(notes.map((note) => [note.entityIndex, note.path])).toEqual([
       [2, "props[0].value.entityId"],
       [2, "references[0].value"],
+    ]);
+  });
+
+  it("keeps a batch Value a reference names in its slot, with no tab to leave it out by", async () => {
+    const context = contextWith([existingEntity("wordnet", EntityEnums.Class.Resource)]);
+    const text = JSON.stringify([
+      {
+        id: "dog",
+        class: "C",
+        labels: ["dog"],
+        references: [{ resource: "wordnet", value: "na" }],
+      },
+      { id: "na", class: "V", labels: ["NA"] },
+    ]);
+
+    const { errors, plan } = await validateImport(text, context);
+
+    expect(errors).toEqual([]);
+    const draft = draftFromPlan(plan!);
+    expect(tabEntities(draft).map((entity) => entity.id)).toEqual(["dog"]);
+    expect(draftToImportJson(draft).map((item) => (item as { id: string }).id)).toEqual([
+      "dog",
+      "na",
     ]);
   });
 
