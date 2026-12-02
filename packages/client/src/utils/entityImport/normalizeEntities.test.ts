@@ -261,12 +261,16 @@ describe("normalizeEntities", () => {
     expect(entity.references[1]).toMatchObject({ resource: "r-id", value: "" });
   });
 
-  it("gives the actant classes a definite logical type unless the input sets one", () => {
-    for (const entityClass of ["P", "B", "E", "G", "L", "O", "V"]) {
+  it("gives the actant classes but Value a definite logical type unless the input sets one", () => {
+    for (const entityClass of ["P", "B", "E", "G", "L", "O"]) {
       expect(normalizeOne({ class: entityClass, labels: ["d"] }).entity.data).toEqual({
         logicalType: EntityEnums.LogicalType.Definite,
       });
     }
+    expect(normalizeOne({ class: "V", labels: ["d"] }).entity.data).toEqual({});
+    expect(
+      normalizeOne({ class: "V", labels: ["d"], data: { logicalType: "2" } }).entity.data
+    ).toEqual({ logicalType: EntityEnums.LogicalType.Indefinite });
     expect(
       normalizeOne({ class: "G", labels: ["d"], data: { logicalType: "4" } }).entity.data
     ).toEqual({ logicalType: EntityEnums.LogicalType.Generic });
