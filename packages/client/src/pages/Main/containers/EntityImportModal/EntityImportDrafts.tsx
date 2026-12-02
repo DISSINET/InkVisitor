@@ -2,6 +2,8 @@ import { UserEnums } from "@inkvisitor/shared/enums";
 import { EntityEditing, EntityEditingContext } from "hooks";
 import { EntityDetail } from "../EntityDetailBox/EntityDetail/EntityDetail";
 import { EntityDetailTab } from "../EntityDetailBox/EntityDetailTab/EntityDetailTab";
+import { EntityDetailTabOverflow } from "../EntityDetailBox/EntityDetailTabOverflow/EntityDetailTabOverflow";
+import { useTabOverflow } from "../EntityDetailBox/EntityDetailTabOverflow/useTabOverflow";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   buildDraftDetail,
@@ -54,6 +56,18 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
     }
   }, [tabs, selectedId]);
 
+  const { ref: tabGroupRef, visibleTabs, overflowEntities } = useTabOverflow(tabs, selectedId);
+
+  // as in the Detail box, a tab picked from the caret list moves to the front
+  // of the strip, so the next pick does not take its slot back
+  const handleOverflowSelect = (entityId: string) => {
+    const index = tabs.findIndex((entity) => entity.id === entityId);
+    if (index > 0) {
+      onMoveTab(index, 0);
+    }
+    setSelectedId(entityId);
+  };
+
   const right = [UserEnums.Role.Admin, UserEnums.Role.Owner].includes(
     getStoredUserRole() as UserEnums.Role
   )
@@ -98,8 +112,8 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
           </StyledDraftIssues>
         )}
 
-        <StyledDraftTabGroup>
-          {tabs.map((entity, index) => (
+        <StyledDraftTabGroup ref={tabGroupRef}>
+          {visibleTabs.map(({ entity, index }) => (
             <EntityDetailTab
               key={entity.id}
               index={index}
@@ -110,6 +124,14 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
               moveRow={onMoveTab}
             />
           ))}
+
+          {overflowEntities.length > 0 && (
+            <EntityDetailTabOverflow
+              entities={overflowEntities}
+              onSelect={handleOverflowSelect}
+              onClose={onCloseTab}
+            />
+          )}
         </StyledDraftTabGroup>
 
         <StyledDraftDetail id={DRAFT_DETAIL_ELEMENT_ID}>

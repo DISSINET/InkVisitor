@@ -28,8 +28,10 @@ export const StyledOverflowCount = styled.span`
   color: ${({ theme }) => theme.color["gray"][700]};
 `;
 
+// the tab strip also sits in the import modal (500), so the list takes the
+// level of the app's dropdowns, which open over modals
 export const StyledOverflowList = styled.div`
-  z-index: 200;
+  z-index: 10000;
   display: flex;
   flex-direction: column;
   min-width: 16rem;
