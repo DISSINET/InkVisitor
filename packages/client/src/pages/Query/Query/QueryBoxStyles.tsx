@@ -1,5 +1,10 @@
 import styled from "styled-components";
-import { QUERY_GRID_HEIGHT, QUERY_GRID_WIDTH, QUERY_START_NODE_GUTTER } from "../constants";
+import {
+  QUERY_CONTENT_WIDTH,
+  QUERY_GRID_HEIGHT,
+  QUERY_GRID_WIDTH,
+  QUERY_START_NODE_GUTTER,
+} from "../constants";
 
 interface StyledQueryBoxProps {
   $gridWeight: number;
@@ -10,6 +15,9 @@ interface StyledQueryBoxProps {
 export const StyledQueryBox = styled.div<StyledQueryBoxProps>`
   padding: 1rem;
   padding-top: 0.5rem;
+  // 100% is the scrolling wrapper's width; the search card in ExplorerPageStyles starts at
+  // the same x
+  padding-left: max(1rem, (100% - ${QUERY_CONTENT_WIDTH}px) / 2);
   // the scrolling wrapper is a column flex container, so without this the grid
   // is stretched to the visible width and its columns spill past the padding
   // instead of extending the scrollable area — leaving no trailing room to the

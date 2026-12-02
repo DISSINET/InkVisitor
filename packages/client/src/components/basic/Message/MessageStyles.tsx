@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { squircle } from "Theme/squircle";
 
 interface StyledMessage {}
 export const StyledMessage = styled.div<StyledMessage>`
@@ -7,7 +8,7 @@ export const StyledMessage = styled.div<StyledMessage>`
   color: ${({ theme }) => theme.color["warningText"]};
   background-color: ${({ theme }) => theme.color["warningMessage"]};
   padding: 0.5rem 0.75rem;
-  border-radius: ${({ theme }) => theme.borderRadius["md"]};
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   margin-top: ${({ theme }) => theme.space[1]};
   margin-bottom: ${({ theme }) => theme.space[1]};
   margin-right: ${({ theme }) => theme.space[1]};

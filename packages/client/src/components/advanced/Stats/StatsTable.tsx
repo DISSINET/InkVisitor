@@ -81,22 +81,36 @@ export const StatsTable = ({ data, height, width }: StatsTableProps) => {
   // columns size to their content, so the offset the second pinned column
   // sticks at is whatever width the first column rendered, and the totals row
   // sticks right below whatever height the header rendered — both measured
-  // live, since new data re-lays them out
+  // live, since new data re-lays them out. The sizes stay fractional, since a
+  // rounded width leaves a sub-pixel gap between the pinned columns that shows
+  // the columns scrolling beneath. The scrollbar tracks start past the pinned
+  // rows and both pinned columns, so those are measured too.
   const firstColRef = useRef<HTMLTableCellElement>(null);
+  const secondColRef = useRef<HTMLTableCellElement>(null);
+  const totalRowCellRef = useRef<HTMLTableCellElement>(null);
   const [firstColWidth, setFirstColWidth] = useState(0);
+  const [secondColWidth, setSecondColWidth] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [totalRowHeight, setTotalRowHeight] = useState(0);
   useLayoutEffect(() => {
-    const el = firstColRef.current;
-    if (!el) {
+    const headerCell = firstColRef.current;
+    const secondHeaderCell = secondColRef.current;
+    const totalCell = totalRowCellRef.current;
+    if (!headerCell || !secondHeaderCell || !totalCell) {
       return;
     }
     const update = () => {
-      setFirstColWidth(el.offsetWidth);
-      setHeaderHeight(el.offsetHeight);
+      const headerRect = headerCell.getBoundingClientRect();
+      setFirstColWidth(headerRect.width);
+      setHeaderHeight(headerRect.height);
+      setSecondColWidth(secondHeaderCell.getBoundingClientRect().width);
+      setTotalRowHeight(totalCell.getBoundingClientRect().height);
     };
     update();
     const observer = new ResizeObserver(update);
-    observer.observe(el);
+    observer.observe(headerCell);
+    observer.observe(secondHeaderCell);
+    observer.observe(totalCell);
     return () => observer.disconnect();
   }, [dataCategories]);
 
@@ -109,7 +123,12 @@ export const StatsTable = ({ data, height, width }: StatsTableProps) => {
   }
 
   return (
-    <StyledTableContainer $height={height} $width={width}>
+    <StyledTableContainer
+      $height={height}
+      $width={width}
+      $scrollbarTopInset={headerHeight + totalRowHeight}
+      $scrollbarLeftInset={firstColWidth + secondColWidth}
+    >
       <StyledTable {...getTableProps()}>
         <thead>
           {headerGroups.map((headerGroup) => {
@@ -123,7 +142,7 @@ export const StatsTable = ({ data, height, width }: StatsTableProps) => {
                     <StyledTh
                       key={key}
                       {...restHeaderProps}
-                      ref={index === 0 ? firstColRef : undefined}
+                      ref={index === 0 ? firstColRef : index === 1 ? secondColRef : undefined}
                       $isSticky={index <= 1}
                       $stickyOffset={index === 0 ? 0 : firstColWidth}
                     >
@@ -149,6 +168,7 @@ export const StatsTable = ({ data, height, width }: StatsTableProps) => {
                     <StyledTd
                       key={key}
                       {...restCellProps}
+                      ref={isTotalRow && index === 0 ? totalRowCellRef : undefined}
                       $isSticky={index <= 1}
                       $stickyOffset={index === 0 ? 0 : firstColWidth}
                       $isTotalRow={isTotalRow}

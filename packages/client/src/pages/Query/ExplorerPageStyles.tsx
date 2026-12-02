@@ -1,4 +1,6 @@
 import { BOX_HEADER_HEIGHT } from "Theme/constants";
+import { QUERY_CONTENT_WIDTH } from "./constants";
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 import { IcoCloseAll, IcoCloseVsc, IcoSquareHalf } from "Theme/icons";
 import { thinScrollbar } from "Theme/thinScrollbar";
@@ -105,34 +107,39 @@ export const StyledQueryScroller = styled.div<{ $searchRowsHeight: number }>`
   /* room below the last node for its EQ / SUB badges, which hang over its bottom border,
      and for the search rows, so the last node scrolls clear of them */
   padding-bottom: calc(
-    ${({ theme }) => theme.space[3]} + ${({ $searchRowsHeight }) => $searchRowsHeight}px +
+    ${({ theme }) => theme.space[5]} + ${({ $searchRowsHeight }) => $searchRowsHeight}px +
       ${({ theme }) => theme.space[4]}
   );
   /* a node scrolled into view stops below the header and above the search rows, not
      behind them */
   scroll-padding-top: ${BOX_HEADER_HEIGHT / 10}rem;
   scroll-padding-bottom: calc(
-    ${({ $searchRowsHeight }) => $searchRowsHeight}px + ${({ theme }) => theme.space[2]}
+    ${({ $searchRowsHeight }) => $searchRowsHeight}px + ${({ theme }) => theme.space[4]}
   );
   ${thinScrollbar}
 `;
 
 // a card floating over the bottom of the Query Builder box, the query tree visible around
 // it, so the result rows read as part of the builder, not the top of the Explorer.
-// It is as wide as its rows and centred, so on a wide screen the search button stays next
-// to the filters
+// It is as wide as its rows and lines up under the tree's root node, so on a wide screen
+// the search button stays next to the filters
 export const StyledSearchRows = styled.div<{
   $scrollbarWidth: number;
   $scrollbarHeight: number;
   $hidden: boolean;
 }>`
   position: absolute;
-  left: 0;
-  /* centred on the query tree, beside its vertical scrollbar */
-  right: ${({ $scrollbarWidth }) => $scrollbarWidth}px;
-  /* on the query tree's horizontal scrollbar, or in its place, above the resize handle's gap */
+  /* the query tree's left inset, so the card's edge lines up with the root node: 1rem, or
+     on a wide box the start of the centred content column. It narrows on a narrow box */
+  --search-rows-left: max(
+    clamp(${({ theme }) => theme.space[2]}, 2%, ${({ theme }) => theme.space[4]}),
+    (100% - ${({ $scrollbarWidth }) => $scrollbarWidth}px - ${QUERY_CONTENT_WIDTH}px) / 2
+  );
+  left: var(--search-rows-left);
+  /* clear of the query tree's horizontal scrollbar, 1rem above the box edge with the
+     resize handle's gap */
   bottom: calc(
-    ${({ theme }) => theme.space[2]} + ${({ $scrollbarHeight }) => $scrollbarHeight}px
+    ${({ theme }) => theme.space[4]} + ${({ $scrollbarHeight }) => $scrollbarHeight}px
   );
   /* above the grid cells of the query tree */
   z-index: 2;
@@ -141,11 +148,12 @@ export const StyledSearchRows = styled.div<{
   width: fit-content;
   /* 100% is the whole box, the vertical scrollbar included */
   max-width: calc(
-    100% - ${({ $scrollbarWidth }) => $scrollbarWidth}px - 2 * ${({ theme }) => theme.space[3]}
+    100% - var(--search-rows-left) - ${({ $scrollbarWidth }) => $scrollbarWidth}px -
+      ${({ theme }) => theme.space[3]}
   );
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
-  margin: 0 auto;
+  /* the search button's 1.5rem corner plus its 1rem inset, so the two curves run parallel */
+  ${squircle("2.5rem")}
   /* the query tree shows faintly through the card, blurred so its labels do not read
      behind the card's own */
   background-color: color-mix(in srgb, ${({ theme }) => theme.color["gray"][100]} 75%, transparent);
@@ -163,7 +171,9 @@ export const StyledSearchRow = styled.div`
   display: flex;
   align-items: center;
   gap: ${({ theme }) => theme.space[2]};
-  padding: ${({ theme }) => theme.space[2]} ${({ theme }) => theme.space[3]};
+  /* the captions sit as far from the card's left edge as the search button from its right */
+  padding: ${({ theme }) => theme.space[2]} ${({ theme }) => theme.space[3]}
+    ${({ theme }) => theme.space[2]} ${({ theme }) => theme.space[4]};
   /* the divider starts at the row content, clear of the card's rounded border, and
      ends as far from the search button: it reaches into the button cell's padding */
   position: relative;
@@ -171,7 +181,7 @@ export const StyledSearchRow = styled.div`
     content: "";
     position: absolute;
     top: 0;
-    left: ${({ theme }) => theme.space[3]};
+    left: ${({ theme }) => theme.space[4]};
     right: calc(${({ theme }) => theme.space[3]} - ${({ theme }) => theme.space[4]});
     border-top: 1px dashed ${({ theme }) => theme.color["gray"][300]};
   }
@@ -207,6 +217,7 @@ export const StyledSearchRunCell = styled.div`
     justify-content: center;
     gap: 0.1rem;
     min-width: 6.4rem;
+    ${({ theme }) => squircle(theme.borderRadius["lg"])}
   }
   && button span {
     margin-left: 0;

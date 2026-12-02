@@ -1,8 +1,13 @@
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 
 interface StyledTableContainer {
   $height: number;
   $width: number;
+  /** Height of the pinned header and totals row, which the vertical scrollbar starts below. */
+  $scrollbarTopInset?: number;
+  /** Width of the two pinned columns, which the horizontal scrollbar starts after. */
+  $scrollbarLeftInset?: number;
 }
 export const StyledTableContainer = styled.div<StyledTableContainer>`
   /* display: flex; */
@@ -19,10 +24,16 @@ export const StyledTableContainer = styled.div<StyledTableContainer>`
   /* the box is exactly as wide as the table, so a vertical scrollbar drawn
      inside it would push the table into a horizontal scroll of its own */
   scrollbar-gutter: stable;
-  /* cells that are not pinned stay transparent, so the surface comes from here */
-  background: ${({ theme }) => theme.color.gray[100]};
+  /* the pinned rows and columns never scroll, so each track runs along the
+     part that does; Firefox draws its own scrollbars and keeps full tracks */
+  &::-webkit-scrollbar-track:vertical {
+    margin-top: ${({ $scrollbarTopInset = 0 }) => $scrollbarTopInset}px;
+  }
+  &::-webkit-scrollbar-track:horizontal {
+    margin-left: ${({ $scrollbarLeftInset = 0 }) => $scrollbarLeftInset}px;
+  }
   border: 1px solid ${({ theme }) => theme.color.gray[200]};
-  border-radius: ${({ theme }) => theme.borderRadius.md};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   color: ${({ theme }) => theme.color.gray[900]};
 `;
 
@@ -43,6 +54,9 @@ export const StyledEmptyState = styled.div<StyledTableContainer>`
 export const StyledTable = styled.table`
   border-collapse: separate;
   border-spacing: 0;
+  /* cells that are not pinned stay transparent, so the surface comes from here;
+     the scrollbar columns of the container around it stay transparent */
+  background: ${({ theme }) => theme.color.gray[100]};
 `;
 
 interface StyledTh {
