@@ -6,7 +6,14 @@ import api from "api";
 import { Box, Button, ButtonGroup, Loader, RoleBadge, Submit } from "components";
 import { AttributeButtonGroup } from "components/advanced";
 import { useTreeQuery, useUsersGetMoreQuery } from "hooks/react-query";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { FaKey, FaToggleOff, FaToggleOn, FaUserCheck } from "react-icons/fa";
 import { CellProps, Column, Row, useTable } from "react-table";
 import { toast } from "react-toastify";
@@ -129,8 +136,10 @@ export const UserList: React.FC<UserList> = React.memo(() => {
   const userMutation = useMutation({
     mutationFn: async (userChanges: Partial<Omit<IUser, "id">> & { id: IUser["id"] }) =>
       await api.usersUpdate(userChanges.id, userChanges),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
+      // the page header and audit tables read the single-user entry, not the list
+      queryClient.invalidateQueries({ queryKey: ["user", variables.id] });
     },
   });
 
@@ -163,7 +172,7 @@ export const UserList: React.FC<UserList> = React.memo(() => {
   const removeUserMutation = useMutation({
     mutationFn: async (user: IResponseUser) => await api.usersDelete(user.id),
     onSuccess: (data, variables) => {
-      toast.warning(`User ${variables.name} deleted!`);
+      toast.info(`User ${variables.name} deleted!`);
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setRemovingUserId(false);
     },
@@ -510,6 +519,22 @@ export const UserList: React.FC<UserList> = React.memo(() => {
       getRowId,
     });
 
+  // the wrapper paints the header band over the scrollbar column and starts the
+  // scrollbar below it, so it needs the height the header row rendered
+  const theadRef = useRef<HTMLTableSectionElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  useLayoutEffect(() => {
+    const thead = theadRef.current;
+    if (!thead) {
+      return;
+    }
+    const update = () => setHeaderHeight(thead.getBoundingClientRect().height);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(thead);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <Box
       label="Users"
@@ -525,9 +550,9 @@ export const UserList: React.FC<UserList> = React.memo(() => {
         />
       }
     >
-      <StyledTableWrapper>
+      <StyledTableWrapper $headerHeight={headerHeight}>
         <StyledTable {...getTableProps()}>
-          <StyledTHead>
+          <StyledTHead ref={theadRef}>
             {headerGroups.map((headerGroup, key) => (
               <tr {...headerGroup.getHeaderGroupProps()} key={key}>
                 {headerGroup.headers.map((column, key) => (

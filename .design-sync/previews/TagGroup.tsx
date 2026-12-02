@@ -11,8 +11,10 @@ const Row: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
   </div>
 );
 
+type Entity = NonNullable<React.ComponentProps<typeof TagGroup>["definedEntities"]>[number];
+
 let idSeq = 0;
-const entity = (overrides: Record<string, unknown>) => ({
+const entity = (overrides: Pick<Entity, "class" | "labels"> & Partial<Entity>): Entity => ({
   id: `entity-${idSeq++}`,
   status: EntityEnums.Status.Approved,
   data: {},

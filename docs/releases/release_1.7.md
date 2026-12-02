@@ -1,4 +1,4 @@
-# What's changed [Nov 20, 2026]
+# What's changed [Nov 29, 2026]
 
 InkVisitor now runs on PostgreSQL, which makes loading data faster: Explorer searches, columns and stats return quicker, and Explorer stats count every matching Entity instead of the first 500.
 
@@ -28,22 +28,37 @@ InkVisitor now runs on PostgreSQL, which makes loading data faster: Explorer sea
 - Hovering the closing tag of an asymmetrical anchor shows the Entity tag (#3435), and the full Entity tag shows on hover in XML mode
 - Highlighting and select-all are fast on large documents (select-all on a 6,400-paragraph document went from ~8.6 s to ~21 ms per frame)
 - Search terms are capped at 200 characters, so searching a whole selected document no longer crashes the page
-- Ctrl+Cmd shortcuts are left to macOS (e.g. Ctrl+Cmd+F full screen)
-- Document titles keep their end visible on the Documents page and in the document modal
 
 ## Statement Editor
 
 - New Detail section with the detail field, status, label language, Relations and metaprops of the Statement (#3315)
 - Suggesters list the Entities anchored around the Statement first, up to 10 per class (#2033)
-- Statement Anchors are paged, 5 per page
 - Fixed the language check reading an empty field, so every linked Entity got the language toast and the inferential elvl (#2033)
 - Re-linking an Entity in an existing actant row keeps its position (#3380)
-- Copying a section from another Statement confirms what was copied
 - New mood: accusation (#3388)
-- The reference and delete batch actions in the Statement list confirm with a toast, and rows no longer flicker at the scroller edge
+- The reference and delete batch actions in the Statement list confirm with a toast
+
+## Geocoding (#3323)
+
+- Every subclass of a location type's Concept, at any depth, is a location type of its own and shares the mark and gazetteer location type of the top row. A Location classified under a subclass or synonym (e.g. "civitas" under "city") reads as that location type; inferred types are drawn paler and say where they come from on hover. Concepts of a tree can be unticked so they are no longer offered
+- A Location can have several location types
+- Location types and accuracies are Concepts: they show with their Concept's label and tag, and their description is the Concept's detail, edited in the Global geocoding table
+- The owner lists the project's accuracies in Global geocoding and marks one for suggestions whose sources agree and one for scattered sources; quick geocoding and the batch use those two. A Location whose accuracy is not in the list stays geocoded and is flagged
+- The accuracy and the gazetteers behind a coordinate are saved as subproperties of the coordinate (each gazetteer under the "source of knowledge" Concept, valued with its Resource), so a licence asking for credit has it on the coordinate itself
+- A Location geocoded from a suggestion cites only the gazetteers whose records lie close to the coordinate. The distance is set per gazetteer location type in Global geocoding (by default 1.5 km for a religious house, 5 km for a settlement, 30 km for a region)
+- Geocoding a Location again from a suggestion replaces the gazetteer references of the earlier geocode; a coordinate set on the map changes no reference
+- Diocese and ecclesiastical province are new gazetteer location types (citing distance 5 and 15 km)
+- Global geocoding can choose the engine's rule for which record a suggestion's coordinate comes from (place first, agreement, best score, medoid, densest), with a guide to which rule suits a project; by default the engine's own rule is kept
+- A new Location can be made from the Geocoding page: with the `+` beside the search field, or, with no Location selected, by a click on the map, a drawn shape or a typed coordinate. A bar above the list says which Location is selected and can clear it
+- The gazetteer card, on hover over its name in the settings and in My preferences, starts with what the gazetteer covers, how fast it usually answers, how many records it holds, what it is good for and its limitations, then its terms of use
+- The settings table counts the Locations that read as each location type and how many of them are only inferred
+- "Kind of place" is renamed "location type", and "engine type" "gazetteer location type"
+- 39 new location type marks, 139 in all
+- A running search no longer slows the page down
 
 ## Other improvements and fixes
 
+- Admins can import Entities from JSON too, and one import holds up to 200 Entities for owners and 25 for admins (was 10 for owners) (#3273)
 - Label search treats quote marks and apostrophes as interchangeable, finds Czech accented letters from plain ones (`temer` finds `Teměř`) and reads typed regex characters literally (#3302)
 - The Templates filter matches like the Entity suggester (#3328)
 - Validation rules can apply only to Entities whose label or alternative label contains a given text (#3290)
@@ -54,7 +69,6 @@ InkVisitor now runs on PostgreSQL, which makes loading data faster: Explorer sea
 - Entity tooltip lists each anchored text once with its count, at most 5 texts
 - Relation graph: every direct identification in a cycle is listed, Entities sit at their shortest distance, dark mode, wheel scrolls and Ctrl+wheel zooms, resizable (#3377)
 - Error toasts say what failed (no response, timeout, server unavailable, or the server's error) and offer Copy details with a request id (#3381)
-- Stats: document audits filter by user, date range and type
 - A change of role, password or active state logs the user out, and a forced logout can no longer be undone by a request in flight (#3316)
 - Only owners and admins change user rights
 - Fixed removing one of several anchors of an Entity in Detail duplicating document text (#3443)
@@ -66,10 +80,11 @@ InkVisitor now runs on PostgreSQL, which makes loading data faster: Explorer sea
 ## Development (Technical)
 
 - Storage boundary with RethinkDB and PostgreSQL adapters, an API replay harness and a Playwright smoke suite, run on both adapters (#3256)
-- oxlint replaces ESLint and TSLint (#3300); pull requests are linted, typechecked and tested in CI (#3350)
+- oxlint replaces ESLint and TSLint (#3300); pull requests are linted, typechecked and tested in CI (#3350), with the server integration tests run on PostgreSQL (#3482)
 - Explorer columns are read once per page instead of once per row (100 rows, 6 columns: 362 database statements to 6) (#3412)
 - Tooltip anchors are grouped on the server (a Territory tooltip went from 379 KB to 10 KB); created / updated at filters, Territory validation ties and tooltip relations load in fewer queries (#3361, #3354, #3348)
 - New `GET /entities/:entityId/used-relations`, open to every logged-in user
+- New `GET /entities/classified-under`, the entities classified under given Concepts or under a subclass or synonym of one, open to every logged-in user (#3323)
 - CONTEXT.md glossary of the research team's vocabulary (#3287)
 
 ## PostgreSQL (Technical)
@@ -96,3 +111,11 @@ InkVisitor now runs on PostgreSQL, which makes loading data faster: Explorer sea
 - PostgreSQL backups run only once the `backup-pg.sh` cron line from the database README is added on each host (#3397)
 - A server start whose schema sync waits more than 10 s for a lock (e.g. behind a running `pg_dump`) fails with the lock error; a restart retries it (#3405)
 - A blank `APIURL` at client build falls back to the app origin; behind a proxy serving the container under a sub-path, set `APIURL` with the sub-path
+- Geocoding (#3323): `nestGeocodingAccuracyJob` moves the accuracy of existing Locations under their coordinate. It lists the Locations it will not touch, and a second run finds nothing to move. On a database that still holds coordinates as `geo:x` and `geo:y`, run `migrateGeocodingGeometryJob` first, on RethinkDB before `migrate`.
+- Geocoding (#3323): assign the "epistemic source" Concept in Global geocoding (owner), under "concept for the source of knowledge"; until it is assigned the gazetteers are recorded as references only. Then run `addGeocodingSourcesJob` to name the gazetteers of Locations geocoded before, from their references. It credits a gazetteer only when the Value holding its record id was created within five minutes of the Value holding the coordinate, so a reference added by hand later is not credited. A Location whose coordinate `migrateGeocodingGeometryJob` rewrote under 1.6.3 is listed as left, its references being older than that coordinate; one migrated by this release's job keeps the coordinate's date and is credited.
+- Geocoding (#3323): both jobs write a Location only if it has not changed since the job read it, and refuse a database where one Concept serves two of the coordinate roles. Both run on RethinkDB and PostgreSQL, so they can run after the switch.
+- Geocoding (#3323): Explorer queries and validation rules that expect the accuracy as a first-level property no longer find it once it is nested, and have to be rewritten.
+- Geocoding (#3323): a location type covers its Concept and everything below it, so assign a narrow Concept ("settlement", not "area" or "place"): a broad one takes in every Location classified under anything beneath it, and every Concept beneath it becomes a row of the table and a choice in the pickers.
+- Geocoding (#3323): the descriptions stored with the location types are no longer read; a location type's description is now its Concept's detail, empty until someone fills it in the Global geocoding table or in Detail
+- Geocoding (#3323): deploy HGA engine 0.8.0 before or with this release. It gives each suggestion the record its coordinate comes from, chosen where the gazetteers agree; an older engine takes the best-scoring record, which can be an outlier, and citing by distance then leaves out gazetteers that agree with each other but not with it. InkVisitor still runs against an older engine, finding that record by its coordinate. Locations geocoded before keep the references they have until they are geocoded again from a suggestion.
+- Geocoding (#3323): no job is needed for the accuracies. Until an owner saves the Global geocoding settings, the four accuracy Concepts assigned before are read as the list, precise marked for agreeing sources and approximate for scattered ones. Their labels are now what the page shows, so check the label and detail of each accuracy Concept; the "accuracy a map click writes" preference only marks an entry of the map menu and starts empty

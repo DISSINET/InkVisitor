@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Button,
+  ButtonSize,
   ButtonGroup,
   IcoCheck,
   IcoClose,
@@ -36,19 +37,43 @@ const SizeRow: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
 
 export const Sizes = () => (
   <SizeRow>
-    <Button size="S" label="Small" color="primary" onClick={() => {}} />
-    <Button size="M" label="Medium" color="primary" onClick={() => {}} />
-    <Button size="L" label="Large" color="primary" onClick={() => {}} />
-    <Button size="XL" label="Extra large" color="primary" onClick={() => {}} />
+    <Button size={ButtonSize.Small} label="Small" color="primary" onClick={() => {}} />
+    <Button size={ButtonSize.Medium} label="Medium" color="primary" onClick={() => {}} />
+    <Button size={ButtonSize.Large} label="Large" color="primary" onClick={() => {}} />
+    <Button size={ButtonSize.ExtraLarge} label="Extra large" color="primary" onClick={() => {}} />
   </SizeRow>
 );
 
 export const IconSizes = () => (
   <SizeRow>
-    <Button size="S" shape="square" icon={<IcoSearch />} color="primary" onClick={() => {}} />
-    <Button size="M" shape="square" icon={<IcoSearch />} color="primary" onClick={() => {}} />
-    <Button size="L" shape="square" icon={<IcoSearch />} color="primary" onClick={() => {}} />
-    <Button size="XL" shape="square" icon={<IcoSearch />} color="primary" onClick={() => {}} />
+    <Button
+      size={ButtonSize.Small}
+      shape="square"
+      icon={<IcoSearch />}
+      color="primary"
+      onClick={() => {}}
+    />
+    <Button
+      size={ButtonSize.Medium}
+      shape="square"
+      icon={<IcoSearch />}
+      color="primary"
+      onClick={() => {}}
+    />
+    <Button
+      size={ButtonSize.Large}
+      shape="square"
+      icon={<IcoSearch />}
+      color="primary"
+      onClick={() => {}}
+    />
+    <Button
+      size={ButtonSize.ExtraLarge}
+      shape="square"
+      icon={<IcoSearch />}
+      color="primary"
+      onClick={() => {}}
+    />
   </SizeRow>
 );
 

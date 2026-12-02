@@ -8,13 +8,46 @@
 
 InkVisitor is an open-source browser-based application for the manual entry of complex structured data from textual resources in the humanities and the social sciences. The data are entered in the form of statements, which interconnect entities of various different classes into semantic quadruples (subject, verb, object 1, object 2) following the syntactic structure of texts. InkVisitor serves as a data-entry front-end for [RethinkDB](https://rethinkdb.com/) research databases which then allow for various kinds of quantitative and computational analyses of the data to be performed.
 
+## Citation and contributions
+
+Cite the software as follows (given in BibTeX format):
+```bibtex
+@software{2232651,
+  author       = {Zbíral, David and Mertel, Adam and Hanák, Petr and Mertel, Ján and Ondrejka, Peter and Hampejs, Tomáš and Välimäki, Reima and Shaw, Robert Laurence John},
+  title        = {InkVisitor},
+  version      = {1.6},
+  year         = {2026},
+  organization = {Masarykova univerzita},
+  url          = {https://github.com/DISSINET/InkVisitor/},
+  language     = {english},
+  keywords     = {database, research, Linked Data, history, social sciences, data modelling, complexity analysis, inquisition, source modelling, source criticism, quantitative narrative analysis}
+}
+```
+
+The lead developer of the application is [Petr Hanák](https://github.com/ptrhnk/). Other contributors of code include [Adam Mertel](https://github.com/adammertel/), [Ján Mertel](https://github.com/jancimertel/) and others. The lead authors of the data model are David Zbíral and Robert L. J. Shaw. Other contributors to the data model and testers include Tomáš Hampejs, Reima Välimäki, Jan Král, Katia Riccardo and others.
+
 ## Acknowledgements
 
-InkVisitor has been developed in the [Dissident Networks Project (DISSINET)](https://dissinet.cz), a historical and social scientific research project focusing on medieval religious dissidence, inquisition, and inquisitorial records. The development has received substantial funding from the Czech Science Foundation (EXPRO project No. GX19-26975X “Dissident Religious Cultures in Medieval Europe from the Perspective of Social Network Analysis and Geographic Information Systems”) and the European Research Council (ERC Consolidator Grant, project No. 101000442 “Networks of Dissent: Computational Modelling of Dissident and Inquisitorial Cultures in Medieval Europe”).
+InkVisitor has been developed in the [Dissident Networks Project (DISSINET)](https://dissinet.cz), a historical and social scientific research project focusing on medieval religious dissidence, inquisition, and inquisitorial records. The development has received substantial funding from the Czech Science Foundation (EXPRO project No. GX19-26975X “Dissident Religious Cultures in Medieval Europe from the Perspective of Social Network Analysis and Geographic Information Systems”), the European Research Council (ERC Consolidator Grant, project No. 101000442 “Networks of Dissent: Computational Modelling of Dissident and Inquisitorial Cultures in Medieval Europe”), the European Regional Development Fund (project “Beyond Security: Role of Conflict in Resilience-Building” , reg. no.: CZ.02.01.01/00/22_008/0004595), and the Research Council of Finland & University of Turku (Grant Agreement No. 356086, "PERSECUTIO: Causalities of Polemics and Persecution in Late Medieval Europe", 9/2023–1/2028; Grant Agreement No. 370462, "CULTCTRL: Cultures of Control? Lived Religion and Lay Challenges to Normativity in Later Medieval Europe", 9/2025–8/2029)
 
-The lead developer of the application is [Petr Hanák](https://github.com/ptrhnk/). Other contributors of code include [Adam Mertel](https://github.com/adammertel/), [Ján Mertel](https://github.com/jancimertel/) and others. The lead authors of the data model are David Zbíral and Robert L. J. Shaw. Other contributors to the data model and testers include Tomáš Hampejs, Jan Král, Katia Riccardo and others.
+<p align="left">
+  <img height="200" alt="ERC logo" src="https://github.com/user-attachments/assets/2fe158f3-dfa6-4fdb-8763-bb875099bc51" />
+</p>
 
-External documentation can be found [here](https://docs.religionistika.phil.muni.cz/books/from-texts-to-structured-data-building-knowledge-graphs-through-computer-assisted-semantic-text-modelling-castemo).
+<p align="left">
+  <img width="675" height="88" alt="European Regional Development Fund" src="https://github.com/user-attachments/assets/37aec4cd-abdd-4b8d-97bc-6e57d01d7b6b" />
+</p>
+
+<p align="left">
+  <img height="88" alt="Research Council of Finland" src="https://github.com/user-attachments/assets/56bc7f8d-9d38-49c4-abc4-441cb6e0cdcd" />
+</p>
+
+
+
+## User guide
+
+User guide can be found [here](https://docs.religionistika.phil.muni.cz/books/from-texts-to-structured-data-building-knowledge-graphs-through-computer-assisted-semantic-text-modelling-castemo).
+
 
 ## Data model
 

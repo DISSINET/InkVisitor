@@ -1,11 +1,9 @@
 import { UserEnums } from "@inkvisitor/shared/enums";
-import { config, useSpring } from "@react-spring/web";
 import { Button } from "components/basic/Button/Button";
 import React, { useState } from "react";
 import { BiLogOut } from "react-icons/bi";
 import { CgFileDocument } from "react-icons/cg";
 import {
-  FaBars,
   FaBookOpen,
   FaDatabase,
   FaInfo,
@@ -22,6 +20,7 @@ import { useGeocodingConfig } from "pages/Geocoding/hooks/useGeocodingConfig";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ButtonSize, IPage } from "types";
 import { GlobalValidationsModal } from "../GlobalValidationsModal/GlobalValidationsModal";
+import { MenuBarsIcon } from "./MenuBarsIcon";
 import { MenuItem } from "./MenuItem";
 import {
   StyledMenuDivider,
@@ -201,11 +200,6 @@ export const Menu: React.FC<Menu> = ({
       />
     ));
 
-  const rotateMenuIcon = useSpring({
-    transform: menuOpen ? "rotate(90deg)" : "rotate(0deg)",
-    config: config.stiff,
-  });
-
   const filteredSettingsPages = filterByRole(settingsPages);
   const filteredToolsPages = filterByRole(toolsPages);
 
@@ -220,8 +214,8 @@ export const Menu: React.FC<Menu> = ({
       >
         <Button
           icon={
-            <StyledMenuIcon style={rotateMenuIcon}>
-              <FaBars size={14} />
+            <StyledMenuIcon>
+              <MenuBarsIcon open={menuOpen} />
             </StyledMenuIcon>
           }
           label="Menu"

@@ -271,9 +271,28 @@ export const TextAnnotator = ({
 
   // A newly opened document starts in highlight mode; switching territories
   // within the same document keeps the user's mode (#3326).
+  const emptyDocumentModeSetForIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     setAnnotatorMode(EditMode.HIGHLIGHT);
+    emptyDocumentModeSetForIdRef.current = undefined;
   }, [documentId]);
+
+  // An empty document has nothing to highlight, so it opens in XML mode for its
+  // text to be typed or pasted in. This happens once per opened document, so a
+  // user who leaves XML mode is not sent back to it when the document refetches.
+  useEffect(() => {
+    if (
+      !canEditDocument ||
+      !documentId ||
+      dataDocument?.id !== documentId ||
+      dataDocument.content !== "" ||
+      emptyDocumentModeSetForIdRef.current === documentId
+    ) {
+      return;
+    }
+    emptyDocumentModeSetForIdRef.current = documentId;
+    setAnnotatorMode(EditMode.RAW);
+  }, [documentId, dataDocument, canEditDocument]);
 
   const mergeSavedDocumentIntoCache = useCallback(
     (variables: { id: string; doc: Partial<IDocument> }) => {
@@ -362,6 +381,36 @@ export const TextAnnotator = ({
   const mainCanvas = useRef<HTMLCanvasElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLCanvasElement>(null);
+
+  // The scroller thumb sits after the canvases, whose widths come from font
+  // measurement and are fractional, so at a zoom like 125% its edges fall
+  // between device pixels and blur. Native scrollbars draw on whole device
+  // pixels; this rounds the thumb's width and left edge the same way. Only the
+  // horizontal axis is touched, Scroller owns the thumb's height and top.
+  useLayoutEffect(() => {
+    const viewport = scroller.current;
+    const thumb = viewport?.firstElementChild;
+    const wrapper = viewport?.parentElement;
+    if (!(thumb instanceof HTMLElement) || !wrapper) return;
+    const snap = () => {
+      const dpr = window.devicePixelRatio;
+      thumb.style.width = "";
+      thumb.style.marginLeft = "";
+      const width = thumb.getBoundingClientRect().width;
+      thumb.style.width = `${Math.round(width * dpr) / dpr}px`;
+      const x = thumb.getBoundingClientRect().x;
+      thumb.style.marginLeft = `${Math.round(x * dpr) / dpr - x}px`;
+    };
+    snap();
+    const observer = new ResizeObserver(snap);
+    observer.observe(wrapper);
+    // a zoom change resizes the window but can leave the wrapper's CSS size as is
+    window.addEventListener("resize", snap);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", snap);
+    };
+  }, [dataDocumentError]);
 
   const [isFindOpen, setIsFindOpen] = useState(false);
   const [isSecondStepOpen, setIsSecondStepOpen] = useState(false);
@@ -1941,7 +1990,7 @@ export const TextAnnotator = ({
             editActionsVisible={editActions.visible}
             editActionsDisabled={editActions.disabled}
             onDiscard={() => {
-              if (dataDocument?.content) {
+              if (dataDocument?.content !== undefined) {
                 annotator?.updateText(dataDocument.content);
                 setLocalTextContent(dataDocument.content);
                 dropHitsOnEdit();

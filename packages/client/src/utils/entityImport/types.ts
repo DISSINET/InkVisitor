@@ -2,7 +2,7 @@ import { RelationEnums, UserEnums } from "@inkvisitor/shared/enums";
 import { IEntity, Relation } from "@inkvisitor/shared/types";
 import { AppendInfo } from "./appendMerge";
 
-/** How many entities one import may hold: Owners import in bigger batches. */
+/** How many entities one import may hold: 200 for an Owner, 25 for anyone else. */
 export const maxImportEntities = (role: UserEnums.Role): number =>
   role === UserEnums.Role.Owner ? 200 : 25;
 

@@ -1,5 +1,6 @@
 import { animated } from "@react-spring/web";
 import { IoClose } from "react-icons/io5";
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 import { SCROLLBAR_SIZE } from "Theme/constants";
 import { ThemeColor } from "Theme/theme";
@@ -79,7 +80,7 @@ export const StyledCard = styled(animated.div)<Card>`
   z-index: 155;
   background-color: ${({ theme }) => theme.color["gray"][100]};
   color: ${({ theme }) => theme.color["black"]};
-  border-radius: ${({ theme }) => theme.borderRadius["sm"]};
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   border: ${({ theme, $noBorder }) =>
     $noBorder ? "none" : `${theme.borderWidth["default"]} solid ${theme.color["modalBorder"]}`};
   box-shadow: ${({ theme, $noBorder }) => ($noBorder ? theme.boxShadow["high"] : "")};
@@ -97,8 +98,7 @@ export const StyledCardHeader = styled.header<StyledCardHeader>`
   gap: 0.5rem;
   padding: ${space5};
   background-color: ${({ theme, $color }) => ($color ? theme.color[$color] : "transparent")};
-  border-top-left-radius: ${({ theme }) => theme.borderRadius["sm"]};
-  border-top-right-radius: ${({ theme }) => theme.borderRadius["sm"]};
+  ${({ theme }) => squircle(theme.borderRadius["lg"], "top")}
 
   border-bottom-style: solid;
   border-bottom-width: ${({ theme }) => theme.borderWidth["default"]};

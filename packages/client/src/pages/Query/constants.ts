@@ -1,4 +1,8 @@
 export const QUERY_GRID_WIDTH = 400;
+
+// on a wider Query Builder box the query tree and the search card start where a column this
+// wide, centred in the box, would start, not at the box's left edge
+export const QUERY_CONTENT_WIDTH = 1200;
 export const QUERY_GRID_HEIGHT = 59;
 
 export const QUERY_LEFT_PANEL_MIN_WIDTH = 410;

@@ -29,6 +29,7 @@ import {
 } from "Theme/constants";
 import { AnnotatorBoxHeader } from "./AnnotatorBoxHeader";
 import { StatementListTextAnnotator } from "./AnnotatorContent";
+import { canManageResourceDocument } from "utils/canManageResourceDocument";
 import { resolveAnnotatorResourceId } from "./resolveAnnotatorResourceId";
 
 interface AnnotatorBox {
@@ -286,16 +287,10 @@ export const AnnotatorBox: React.FC<AnnotatorBox> = ({ height, width, onHeaderCh
 
   // permission gating (mirrors the old StatementListBox computation)
   const userCanEdit = useMemo(() => territory?.right !== UserEnums.RoleMode.Read, [territory]);
-  const canEditDocument = useMemo(() => {
-    if (userData?.role === UserEnums.Role.Owner || userData?.role === UserEnums.Role.Admin) {
-      return true;
-    }
-    if (userData?.role !== UserEnums.Role.Editor || !selectedResource) {
-      return false;
-    }
-    const assignedResourceIds = userData.resourceRights?.map((r) => r.resource.id) ?? [];
-    return assignedResourceIds.includes(selectedResource.id);
-  }, [userData, selectedResource]);
+  const canEditDocument = useMemo(
+    () => canManageResourceDocument(userData, selectedResource && selectedResource.id),
+    [userData, selectedResource],
+  );
 
   const handleStatementAnchorHover = (id: string | null) => {
     if (id && territory?.statements?.some((s) => s.id === id)) {

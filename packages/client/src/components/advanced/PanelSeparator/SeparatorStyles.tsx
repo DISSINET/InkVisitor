@@ -33,14 +33,14 @@ export const StyledLayoutSeparatorVertical = styled(
   /* a pointer drag on a touch screen scrolls the page instead of dragging */
   touch-action: none;
   /* The position variable carries every frame of both a drag and a spring, so
-     nothing is eased here. Half the line's width comes off so that it straddles
-     the panel edge it sits on. */
-  left: calc(
-    ${({ $positionVarKey }) =>
-        $positionVarKey !== undefined
-          ? `var(${separatorPositionVar($positionVarKey)}, var(--separator-x))`
-          : "var(--separator-x)"} - 0.1rem
-  );
+     nothing is eased here. The translate takes off half the line's current
+     width, so the line straddles the panel edge it sits on and thickens evenly
+     to both sides on hover. */
+  left: ${({ $positionVarKey }) =>
+    $positionVarKey !== undefined
+      ? `var(${separatorPositionVar($positionVarKey)}, var(--separator-x))`
+      : "var(--separator-x)"};
+  transform: translateX(-50%);
 `;
 interface StyledLayoutSeparatorHorizontal {
   $panelIndex?: number;
@@ -56,7 +56,8 @@ export const StyledLayoutSeparatorHorizontal = styled(
   touch-action: none;
   /* Every edge comes from the variables of what it borders - the panel it spans
      and the box it sits under - so the separator travels with them, spring and
-     all. Half the line's height comes off so that it straddles the box edge. */
+     all. The line is centred 0.2rem above the variable, and the translate takes
+     off half its current height, so it thickens evenly to both sides on hover. */
   width: ${({ $panelIndex, theme }) =>
     $panelIndex !== undefined
       ? `var(${panelWidthVar($panelIndex)})`
@@ -67,6 +68,7 @@ export const StyledLayoutSeparatorHorizontal = styled(
     ${({ $boxHeightVarKey }) =>
         $boxHeightVarKey !== undefined
           ? `var(${boxHeightVar($boxHeightVarKey)}, var(--separator-y))`
-          : "var(--separator-y)"} - 0.3rem
+          : "var(--separator-y)"} - 0.2rem
   );
+  transform: translateY(-50%);
 `;

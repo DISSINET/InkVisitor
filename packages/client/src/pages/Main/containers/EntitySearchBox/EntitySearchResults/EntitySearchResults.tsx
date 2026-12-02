@@ -7,7 +7,10 @@ import { useSearchParams } from "hooks";
 import React, { useMemo } from "react";
 import { FaEdit } from "react-icons/fa";
 import { List } from "react-window";
+import { setTreeInitialized } from "redux/features/territoryTree/treeInitializeSlice";
+import { useAppDispatch } from "redux/hooks";
 import { scrollOverscanCount } from "Theme/constants";
+import { IcoListTree } from "Theme/icons";
 import { StyledResultsAnimatedWrap, StyledRow } from "./EntitySearchResultsStyles";
 
 interface EntitySearchResults {
@@ -46,33 +49,51 @@ interface Row {
 const Row: React.FC<Row> = ({ data, index, style }) => {
   const entity = data[index];
 
+  const dispatch = useAppDispatch();
   const { setStatementId, setTerritoryId } = useSearchParams();
+
+  const renderButton = () => {
+    // a territory template has no place in the tree
+    if (entity.class === EntityEnums.Class.Territory && !entity.isTemplate) {
+      return (
+        <Button
+          tooltipLabel="go to territory"
+          color="plain"
+          inverted
+          shape="sharp"
+          icon={<IcoListTree />}
+          onClick={() => {
+            // the tree unfolds the path to the selected territory only while uninitialized
+            dispatch(setTreeInitialized(false));
+            setTerritoryId(entity.id);
+          }}
+        />
+      );
+    }
+    if (entity.class === EntityEnums.Class.Statement) {
+      return (
+        <Button
+          tooltipLabel="open statement in editor"
+          color="plain"
+          inverted
+          shape="sharp"
+          icon={<FaEdit />}
+          onClick={() => {
+            setStatementId(entity.id);
+            const territoryId = entity.data.territory?.territoryId;
+            if (!entity.isTemplate && territoryId) {
+              setTerritoryId(territoryId);
+            }
+          }}
+        />
+      );
+    }
+    return undefined;
+  };
 
   return (
     <StyledRow style={style}>
-      <EntityTag
-        entity={entity}
-        tooltipPosition="left"
-        fullWidth
-        button={
-          entity.class === EntityEnums.Class.Statement && (
-            <Button
-              tooltipLabel="open statement in editor"
-              color="plain"
-              inverted
-              shape="sharp"
-              icon={<FaEdit />}
-              onClick={() => {
-                setStatementId(entity.id);
-                const territoryId = entity.data.territory?.territoryId;
-                if (!entity.isTemplate && territoryId) {
-                  setTerritoryId(territoryId);
-                }
-              }}
-            />
-          )
-        }
-      />
+      <EntityTag entity={entity} tooltipPosition="left" fullWidth button={renderButton()} />
     </StyledRow>
   );
 };

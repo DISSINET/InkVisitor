@@ -106,7 +106,7 @@ describe("parseImportInput", () => {
     expect(errors).toEqual([]);
   });
 
-  it("rejects more than 10 entities", () => {
+  it("rejects more entities than the limit", () => {
     const text = JSON.stringify(Array.from({ length: 11 }, () => ({ class: "C" })));
     const { errors } = parseImportInput(text, 10);
     expect(errors).toHaveLength(1);

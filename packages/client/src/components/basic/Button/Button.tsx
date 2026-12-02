@@ -12,6 +12,8 @@ interface ButtonProps {
   tooltipLabel?: string;
   tooltipContent?: ReactElement[] | ReactElement;
   label?: string;
+  /** The button's accessible name, for an icon-only button whose tooltip is not one. */
+  ariaLabel?: string;
   icon?: React.ReactNode | EntityEnums.Operator;
   iconRight?: React.ReactNode | EntityEnums.Operator;
   noIconMargin?: boolean;
@@ -55,6 +57,7 @@ export const Button: React.FC<ButtonProps> = ({
   tooltipLabel,
   tooltipContent,
   label = "",
+  ariaLabel,
   icon,
   iconRight,
   noIconMargin = false,
@@ -86,13 +89,24 @@ export const Button: React.FC<ButtonProps> = ({
   const hasLabel = label.length > 0;
   const defaults = useButtonDefaults();
   const size = sizeProp ?? (hasLabel ? defaults.size : undefined) ?? ButtonSize.Small;
-  const shape = shapeProp ?? (hasLabel ? defaults.shape : undefined) ?? "rounded-sm";
+  // an icon-only button drawn with no fill and no border shows a shape only
+  // through its hover tint, which reads as a circle: the default shape rounds
+  // fully and "square" keeps its size as a circle; any other shape the caller
+  // sets is kept
+  const roundHover =
+    !hasLabel && icon !== undefined && noBackground && noBorder && !noHoverBackground;
+  const baseShape =
+    shapeProp ??
+    (hasLabel ? defaults.shape : undefined) ??
+    (roundHover ? "rounded-full" : "rounded-sm");
+  const shape = roundHover && baseShape === "square" ? "circle" : baseShape;
   const textRegular = textRegularProp ?? defaults.textRegular ?? false;
 
   return (
     <>
       <StyledButton
         ref={setReferenceElement}
+        aria-label={ariaLabel}
         onClick={(e) => {
           e.stopPropagation();
           if (!disabled) {

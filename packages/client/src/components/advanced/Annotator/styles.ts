@@ -1,25 +1,32 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import styled from "styled-components";
+import { SCROLLBAR_SIZE } from "Theme/constants";
+import { squircle } from "Theme/squircle";
 
-/** Defined before viewport so the parent can target it on hover. */
+/**
+ * Defined before viewport so the parent can target it on hover. Drawn like the
+ * app's native scrollbar thumb: 7px wide in the 11px strip, fully round.
+ */
 export const StyledScrollerCursor = styled.div`
-  cursor: move;
   position: absolute;
-  width: 10px;
+  width: 7px;
   left: 50%;
   transform: translateX(-50%);
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
-  background-color: ${({ theme }) => theme.color.gray[600]};
+  border-radius: ${({ theme }) => theme.borderRadius.full};
+  background-color: ${({ theme }) => theme.color.gray[500]};
 
-  transition: background-color 0.5s ease;
+  transition: background-color 0.2s ease;
 `;
 
+/**
+ * The track is transparent like the app's native scrollbars. Strip plus margin
+ * stay at 16px, inside the W_SCROLL the canvas leaves for them; the vertical
+ * margins are the gap the native track keeps from the box ends.
+ */
 export const StyledScrollerViewport = styled.div`
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
   position: relative;
-  width: 10px;
-  margin-left: 0.6rem;
-  background-color: ${({ theme }) => theme.color.gray[200]};
+  width: ${SCROLLBAR_SIZE}px;
+  margin: 5px 0 5px 5px;
 
   /* transition: background-color 0.3s ease; */
   /* &:hover {
@@ -73,6 +80,8 @@ export const StyledLinesCanvas = styled.canvas`
 `;
 
 interface StyledAnnotatorMenuProps {}
+/* about half the button's ~4rem side, so it reads as one rounded square */
+const DONE_BUTTON_RADIUS = "2rem";
 export const StyledAnnotatorDoneButton = styled.div`
   position: absolute;
   top: 0rem;
@@ -80,8 +89,12 @@ export const StyledAnnotatorDoneButton = styled.div`
   transform: translate(0, -48%);
   z-index: 101;
   color: ${({ theme }) => theme.color.primary};
-  border-radius: ${({ theme }) => theme.borderRadius["rounded-xl"]};
+  ${squircle(DONE_BUTTON_RADIUS)}
   background-color: ${({ theme }) => theme.color.blue[100]};
+  /* the button's hover tint follows the same outline as this backing */
+  && button {
+    ${squircle(DONE_BUTTON_RADIUS)}
+  }
 `;
 
 export const StyledAnnotatorMenu = styled.div<StyledAnnotatorMenuProps>`
@@ -99,7 +112,7 @@ export const StyledAnnotatorMenuDraggable = styled.div`
   background-color: ${({ theme }) => theme.color.blue[100]};
   padding: ${({ theme }) => theme.space[2]};
   box-shadow: ${({ theme }) => theme.boxShadow.high};
-  border-radius: 1rem;
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
 
   opacity: 0.95;
 
@@ -353,6 +366,7 @@ export const StyledWarningActions = styled.div`
     justify-content: flex-end;
     gap: 0.1rem;
     min-width: 4.8rem;
+    ${({ theme }) => squircle(theme.borderRadius["lg"])}
   }
   && button svg {
     font-size: ${({ theme }) => theme.fontSize["base"]};

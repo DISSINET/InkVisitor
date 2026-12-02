@@ -11,6 +11,7 @@ export const Default = () => (
       paddingY={0}
       paddingX={10}
       color="muni"
+      left={undefined}
       right={
         <RightHeader
           setUserCustomizationOpen={() => {}}
@@ -32,6 +33,7 @@ export const OwnerRole = () => (
       paddingY={0}
       paddingX={10}
       color="muni"
+      left={undefined}
       right={
         <RightHeader
           setUserCustomizationOpen={() => {}}
@@ -53,6 +55,7 @@ export const FetchingUser = () => (
       paddingY={0}
       paddingX={10}
       color="muni"
+      left={undefined}
       right={
         <RightHeader
           setUserCustomizationOpen={() => {}}
