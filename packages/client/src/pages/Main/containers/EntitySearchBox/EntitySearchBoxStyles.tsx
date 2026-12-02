@@ -147,7 +147,7 @@ export const StyledFloatingContainer = styled.div`
   justify-content: center;
   margin-bottom: ${({ theme }) => theme.space[2]};
   background-color: ${({ theme }) => theme.color["white"]};
-  ${({ theme }) => squircle(theme.borderRadius.md, theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   padding: ${({ theme }) => theme.space[3]};
   padding-bottom: ${({ theme }) => theme.space[5]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
@@ -276,7 +276,7 @@ export const StyledUuidsFloatingContainer = styled.div`
   padding: ${({ theme }) => theme.space[2]} ${({ theme }) => theme.space[3]};
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  ${({ theme }) => squircle(theme.borderRadius.md, theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.1);
 `;
 

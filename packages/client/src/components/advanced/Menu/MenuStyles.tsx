@@ -62,7 +62,7 @@ export const StyledMenuGroup = styled.div`
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color.gray[400]};
   box-shadow: 0 4px 12px ${({ theme }) => theme.color.menuShadow};
-  ${({ theme }) => squircle("0.9rem", theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   overflow: hidden;
   padding: 0.5rem;
 `;

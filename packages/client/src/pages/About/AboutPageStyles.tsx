@@ -17,7 +17,7 @@ export const StyledContent = styled.div<{ $isDark?: boolean }>`
   max-width: 96rem;
   margin: ${({ theme }) => `${theme.space[8]} auto`};
   background-color: ${({ theme, $isDark }) => ($isDark ? theme.color.muni : theme.color["white"])};
-  ${({ theme }) => squircle(theme.borderRadius["lg"], "2.5rem")}
+  ${squircle("2.5rem")}
   box-shadow: ${({ theme }) => theme.boxShadow["subtle"]};
   font-size: ${({ theme }) => theme.fontSize["sm"]};
 
@@ -32,7 +32,7 @@ export const StyledLogo = styled.div<{ $isDark?: boolean }>`
   justify-content: center;
   background-color: ${({ theme }) => theme.color.muni};
   padding: ${({ theme }) => `${theme.space[9]} ${theme.space[8]}`};
-  ${({ theme }) => squircle(theme.borderRadius["md"], theme.borderRadius["lg"])}
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   border-bottom: ${({ theme, $isDark }) =>
@@ -132,7 +132,7 @@ export const StyledAcknowledgementLogo = styled.img<{ $isDark?: boolean }>`
   opacity: ${({ $isDark }) => ($isDark ? 0.55 : 0.65)};
   background-color: ${({ theme, $isDark }) => ($isDark ? theme.color["gray"][800] : "transparent")};
   padding: ${({ theme, $isDark }) => ($isDark ? theme.space[3] : 0)};
-  ${({ theme }) => squircle(theme.borderRadius["md"], theme.borderRadius["lg"])}
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   transition:
     filter 0.2s ease,
     opacity 0.2s ease;

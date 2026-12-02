@@ -33,7 +33,7 @@ export const StyledTableContainer = styled.div<StyledTableContainer>`
     margin-left: ${({ $scrollbarLeftInset = 0 }) => $scrollbarLeftInset}px;
   }
   border: 1px solid ${({ theme }) => theme.color.gray[200]};
-  ${({ theme }) => squircle(theme.borderRadius.md, theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   color: ${({ theme }) => theme.color.gray[900]};
 `;
 

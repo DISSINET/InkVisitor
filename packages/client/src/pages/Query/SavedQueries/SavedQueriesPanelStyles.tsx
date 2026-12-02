@@ -62,7 +62,7 @@ export const StyledPanel = styled.div`
   max-width: calc(100vw - 4rem);
   min-height: 0;
   padding: 0.75rem;
-  ${({ theme }) => squircle(theme.borderRadius.md, theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   // shares its surface with the Queries toggle button, so the panel reads as
   // an extension of the control that opened it
   background-color: ${({ theme }) => theme.color["blue"][50]};
@@ -176,7 +176,7 @@ export const StyledFolderCard = styled.div`
   flex-shrink: 0;
   padding: 0.4rem 0.5rem;
   border: 1px solid ${({ theme }) => theme.color["gray"][200]};
-  ${({ theme }) => squircle(theme.borderRadius.md, theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   background-color: ${({ theme }) => theme.color["gray"][150]};
 `;
 

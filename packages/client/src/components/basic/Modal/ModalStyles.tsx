@@ -72,7 +72,7 @@ export const StyledCard = styled(animated.div)<Card>`
   z-index: 155;
   background-color: ${({ theme }) => theme.color["gray"][100]};
   color: ${({ theme }) => theme.color["black"]};
-  ${({ theme }) => squircle(theme.borderRadius["sm"], theme.borderRadius["lg"])}
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   border: ${({ theme, $noBorder }) =>
     $noBorder ? "none" : `${theme.borderWidth["default"]} solid ${theme.color["modalBorder"]}`};
   box-shadow: ${({ theme, $noBorder }) => ($noBorder ? theme.boxShadow["high"] : "")};
@@ -90,7 +90,7 @@ export const StyledCardHeader = styled.header<StyledCardHeader>`
   gap: 0.5rem;
   padding: ${space5};
   background-color: ${({ theme, $color }) => ($color ? theme.color[$color] : "transparent")};
-  ${({ theme }) => squircle(theme.borderRadius["sm"], theme.borderRadius["lg"], "top")}
+  ${({ theme }) => squircle(theme.borderRadius["lg"], "top")}
 
   border-bottom-style: solid;
   border-bottom-width: ${({ theme }) => theme.borderWidth["default"]};

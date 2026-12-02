@@ -18,7 +18,7 @@ export const StyledFloatingPanelDraggable = styled.div`
   background-color: ${({ theme }) => theme.color.blue[100]};
   padding: ${({ theme }) => theme.space[2]};
   box-shadow: ${({ theme }) => theme.boxShadow.high};
-  ${({ theme }) => squircle("1rem", theme.borderRadius["lg"])}
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   opacity: 0.95;
 
   &:hover {

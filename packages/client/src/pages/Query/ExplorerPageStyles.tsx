@@ -145,7 +145,8 @@ export const StyledSearchRows = styled.div<{
     100% - ${({ $scrollbarWidth }) => $scrollbarWidth}px - 2 * ${({ theme }) => theme.space[3]}
   );
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  /* the search button's 1.5rem corner plus its 1rem inset, so the two curves run parallel */
+  ${squircle("2.5rem")}
   margin: 0 auto;
   /* the query tree shows faintly through the card, blurred so its labels do not read
      behind the card's own */
@@ -208,7 +209,7 @@ export const StyledSearchRunCell = styled.div`
     justify-content: center;
     gap: 0.1rem;
     min-width: 6.4rem;
-    ${({ theme }) => squircle(theme.borderRadius["rounded-lg"], theme.borderRadius["lg"])}
+    ${({ theme }) => squircle(theme.borderRadius["lg"])}
   }
   && button span {
     margin-left: 0;

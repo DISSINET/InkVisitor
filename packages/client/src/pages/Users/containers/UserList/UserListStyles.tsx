@@ -68,7 +68,7 @@ export const StyledTableWrapper = styled.div<StyledTableWrapper>`
      corner rounded on a header cell would leave a notch that the rows scrolling
      under the header show through. */
   border: 1px solid ${({ theme }) => theme.color["gray"][400]};
-  ${({ theme }) => squircle(theme.borderRadius.default, theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   /* the header band continues over the scrollbar column; a scroll container
      keeps its own background in place while the content scrolls */
   background: ${({ theme, $headerHeight }) =>

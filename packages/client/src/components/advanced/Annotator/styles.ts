@@ -87,11 +87,11 @@ export const StyledAnnotatorDoneButton = styled.div`
   transform: translate(0, -48%);
   z-index: 101;
   color: ${({ theme }) => theme.color.primary};
-  ${({ theme }) => squircle(theme.borderRadius["rounded-xl"], theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   background-color: ${({ theme }) => theme.color.blue[100]};
   /* the button's hover tint follows the same outline as this backing */
   && button {
-    ${({ theme }) => squircle(theme.borderRadius["rounded-xl"], theme.borderRadius.lg)}
+    ${({ theme }) => squircle(theme.borderRadius.lg)}
   }
 `;
 
@@ -110,7 +110,7 @@ export const StyledAnnotatorMenuDraggable = styled.div`
   background-color: ${({ theme }) => theme.color.blue[100]};
   padding: ${({ theme }) => theme.space[2]};
   box-shadow: ${({ theme }) => theme.boxShadow.high};
-  ${({ theme }) => squircle("1rem", theme.borderRadius["lg"])}
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
 
   opacity: 0.95;
 
@@ -364,7 +364,7 @@ export const StyledWarningActions = styled.div`
     justify-content: flex-end;
     gap: 0.1rem;
     min-width: 4.8rem;
-    ${({ theme }) => squircle(theme.borderRadius["rounded-lg"], theme.borderRadius["lg"])}
+    ${({ theme }) => squircle(theme.borderRadius["lg"])}
   }
   && button svg {
     font-size: ${({ theme }) => theme.fontSize["base"]};

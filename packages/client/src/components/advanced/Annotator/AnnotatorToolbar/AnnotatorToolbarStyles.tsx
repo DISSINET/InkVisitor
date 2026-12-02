@@ -48,7 +48,7 @@ export const StyledAnnotatorToolbarCluster = styled.div`
   /* tall enough for the go-to-paragraph field (an input is space 10 high), so
      the cluster keeps one height whether the field or its button shows */
   min-height: ${({ theme }) => `calc(${theme.space[10]} + 2 * ${theme.space[1]})`};
-  ${({ theme }) => squircle(theme.borderRadius["rounded-md"], theme.borderRadius["rounded-xl"])}
+  ${({ theme }) => squircle(theme.borderRadius["rounded-xl"])}
   background-color: ${({ theme }) => theme.color.blue[100]};
   box-shadow:
     2px 5px 10px hsla(0, 0%, 0%, 0.15),

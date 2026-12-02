@@ -15,7 +15,7 @@ export const StyledCard = styled.div`
   max-width: 60rem;
   padding: ${({ theme }) => theme.space[8]};
   border: ${({ theme }) => theme.borderWidth[1]} solid ${({ theme }) => theme.color["modalBorder"]};
-  ${({ theme }) => squircle(theme.borderRadius["default"], theme.borderRadius["lg"])}
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   background-color: ${({ theme }) => theme.color["white"]};
   box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
 `;

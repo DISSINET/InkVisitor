@@ -34,7 +34,7 @@ export const StyledDocumentsColumn = styled.div`
   padding: ${({ theme }) => theme.space[4]};
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  ${({ theme }) => squircle(theme.borderRadius["default"], theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
 `;
 
@@ -277,7 +277,7 @@ export const StyledInputWrap = styled.div`
   justify-content: center;
   align-items: center;
   flex-shrink: 0;
-  ${({ theme }) => squircle(theme.borderRadius["default"], theme.borderRadius.lg)}
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   cursor: pointer;
   font-size: ${({ theme }) => theme.fontSize["sm"]};
   background: ${({ theme }) => `
