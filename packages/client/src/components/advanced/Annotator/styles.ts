@@ -80,6 +80,8 @@ export const StyledLinesCanvas = styled.canvas`
 `;
 
 interface StyledAnnotatorMenuProps {}
+/* about half the button's ~4rem side, so it reads as one rounded square */
+const DONE_BUTTON_RADIUS = "2rem";
 export const StyledAnnotatorDoneButton = styled.div`
   position: absolute;
   top: 0rem;
@@ -87,11 +89,11 @@ export const StyledAnnotatorDoneButton = styled.div`
   transform: translate(0, -48%);
   z-index: 101;
   color: ${({ theme }) => theme.color.primary};
-  ${({ theme }) => squircle(theme.borderRadius.lg)}
+  ${squircle(DONE_BUTTON_RADIUS)}
   background-color: ${({ theme }) => theme.color.blue[100]};
   /* the button's hover tint follows the same outline as this backing */
   && button {
-    ${({ theme }) => squircle(theme.borderRadius.lg)}
+    ${squircle(DONE_BUTTON_RADIUS)}
   }
 `;
 
