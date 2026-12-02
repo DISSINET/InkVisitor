@@ -873,7 +873,9 @@ export const missingSynonymGroupIds = (draft: ImportDraft): string[] => {
 /**
  * Applies new members to a draft synonym. The members Detail shows only from
  * stored groups are dropped, as the draft relation never holds them; a group
- * left with fewer than two members, or with no draft, is removed.
+ * left with fewer than two members is removed, and so is a group of the import
+ * left with no draft. A stored group keeps its other members, as stored Detail
+ * keeps them when one entity leaves the group.
  */
 const setSynonymMembers = (
   draft: ImportDraft,
@@ -889,7 +891,7 @@ const setSynonymMembers = (
   );
   const members = entityIds.filter((id) => !shownOnly.includes(id));
   const hasDraft = members.some((id) => draft.entities.some((entity) => entity.id === id));
-  return members.length < 2 || !hasDraft
+  return members.length < 2 || (!hasDraft && !isStoredRelation(draft, relationId))
     ? deleteDraftRelation(draft, relationId)
     : updateDraftRelation(draft, relationId, { entityIds: members });
 };

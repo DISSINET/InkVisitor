@@ -147,6 +147,9 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   const isClosedRef = useRef(false);
   // drafts changed since Validate are lost on close, so the user is asked first
   const [showCloseSubmit, setShowCloseSubmit] = useState(false);
+  // asking cancels the import as closing does, so no write starts behind the
+  // question, which says nothing has been imported
+  const isCloseAskedRef = useRef(false);
   const closeNow = () => {
     setShowCloseSubmit(false);
     isClosedRef.current = true;
@@ -154,6 +157,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   };
   const handleClose = () => {
     if (step === "drafts" && draft && draftSnapshot(draft) !== validatedSnapshot.current) {
+      isCloseAskedRef.current = true;
       setShowCloseSubmit(true);
     } else {
       closeNow();
@@ -488,6 +492,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
 
     // the edited drafts go through the same checks as pasted JSON; an edit or
     // a closed tab can leave something the import cannot create
+    isCloseAskedRef.current = false;
     setIsValidating(true);
     let plan;
     try {
@@ -506,7 +511,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     } finally {
       setIsValidating(false);
     }
-    if (!plan || isClosedRef.current) {
+    if (!plan || isClosedRef.current || isCloseAskedRef.current) {
       return;
     }
 

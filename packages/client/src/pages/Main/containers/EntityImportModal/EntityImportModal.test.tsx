@@ -122,6 +122,36 @@ describe("EntityImportModal", () => {
     expect(onImported).not.toHaveBeenCalled();
   });
 
+  it("writes nothing when asked to close while Import still checks changed drafts", async () => {
+    closeModal.mockClear();
+    entityCreate.mockClear();
+    entitiesGet.mockResolvedValueOnce({ data: [] });
+    await pasteAndValidate([
+      { class: "C", labels: ["TEST dog"] },
+      { class: "C", labels: ["TEST cat"] },
+    ]);
+    const leaveOut = document.querySelector(
+      'button[aria-label="leave out of the import"]'
+    ) as HTMLButtonElement;
+    await act(async () => leaveOut.click());
+
+    // Import: the check waits on the server, and the user asks to close meanwhile
+    let answerCheck: (value: { data: never[] }) => void = () => {};
+    entitiesGet.mockImplementationOnce(() => new Promise((resolve) => (answerCheck = resolve)));
+    await clickValidating("Import 1 entity");
+    await act(async () => buttonNamed("Cancel").click());
+    expect(buttonNamed("Keep editing")).toBeDefined();
+
+    entitiesGet.mockResolvedValue({ data: [] });
+    await act(async () => answerCheck({ data: [] }));
+    await act(afterPaint);
+
+    expect(entityCreate).not.toHaveBeenCalled();
+    await act(async () => buttonNamed("Keep editing").click());
+    expect(closeModal).not.toHaveBeenCalled();
+    expect(buttonNamed("Import 1 entity")).toBeDefined();
+  });
+
   it("validates on Cmd+Enter in the JSON field", async () => {
     entitiesGet.mockResolvedValueOnce({ data: [] });
     const textarea = document.querySelector("textarea") as HTMLTextAreaElement;

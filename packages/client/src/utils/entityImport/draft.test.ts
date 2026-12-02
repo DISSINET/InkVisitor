@@ -582,6 +582,27 @@ describe("undoAppend", () => {
     ]);
   });
 
+  it("keeps the other members of a stored synonym cloud the appended draft leaves", () => {
+    const cloud = relation("s1", RelationEnums.Type.Synonym, "stored-dog", "x", "y");
+    let draft: ImportDraft = {
+      entities: [newEntity("stored-dog")],
+      relations: [cloud],
+      storedRelations: [cloud],
+      existing: { x: existingEntity("x"), y: existingEntity("y") },
+      appends: {
+        "stored-dog": { stored: existingEntity("stored-dog"), conflicts: [], skipped: {} as never },
+      },
+    };
+    const writes = createDraftWrites((update) => (draft = update(draft)));
+
+    writes.updateRelation("s1", { entityIds: ["x", "y"] });
+
+    expect(storedRelationChanges(draft)).toEqual({
+      deleted: [],
+      updated: [{ before: cloud, changes: { entityIds: ["x", "y"] } }],
+    });
+  });
+
   it("brings back no stored relation as one of the import", () => {
     const cloud = relation("s1", RelationEnums.Type.Synonym, "stored-cat", "y");
     const stored = (id: string) => ({
