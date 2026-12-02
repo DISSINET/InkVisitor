@@ -459,8 +459,9 @@ const normalizeData = (
 
     default: {
       // Person, Being, Event, Group, Location, Object and Value carry only a
-      // logical type, which the server defaults when it is missing
-      const data: Record<string, unknown> = {};
+      // logical type; Detail shows its row only when it is set, so a missing
+      // one starts as definite, the server's default
+      const data: Record<string, unknown> = { logicalType: EntityEnums.LogicalType.Definite };
       for (const [key, value] of Object.entries(raw)) {
         if (key !== "logicalType") {
           report.error(`data.${key}`, "unknown field");
