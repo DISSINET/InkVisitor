@@ -114,6 +114,10 @@ export const StyledDraftDetail = styled.div`
   flex: 1;
   min-height: ${({ theme }) => theme.space[64]};
   overflow: hidden;
+  /* Detail's own height counts for nothing here, so the modal body, which
+     cannot shrink below its content, stays inside the card and Detail
+     scrolls in the room left */
+  contain: size;
   background-color: ${({ theme }) => theme.color["white"]};
   border: ${({ theme }) => theme.borderWidth[1]} solid ${({ theme }) => theme.color["gray"][500]};
   border-top: none;

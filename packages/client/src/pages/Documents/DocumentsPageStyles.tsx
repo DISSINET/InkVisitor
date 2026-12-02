@@ -1,3 +1,4 @@
+import { squircle } from "Theme/squircle";
 import styled, { css } from "styled-components";
 import { IcoDownload, IcoFileText } from "Theme/icons";
 
@@ -33,7 +34,7 @@ export const StyledDocumentsColumn = styled.div`
   padding: ${({ theme }) => theme.space[4]};
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
 `;
 
@@ -297,7 +298,7 @@ export const StyledInputWrap = styled.button<{ $dashed?: boolean }>`
   justify-content: center;
   align-items: center;
   flex-shrink: 0;
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   border: none;
   cursor: pointer;
   font-family: inherit;
@@ -337,6 +338,7 @@ export const StyledInputWrap = styled.button<{ $dashed?: boolean }>`
             inset: 0;
             z-index: -1;
             border-radius: inherit;
+            corner-shape: inherit;
             background: ${stripes(theme.color.white, theme.color.uploadDocumentBgHover)};
             opacity: 0;
             transition: opacity 0.15s;

@@ -1,5 +1,6 @@
 import { MIN_SEARCH_RESULT_HEIGHT } from "Theme/constants";
 import { Button } from "components";
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 
 export const StyledBoxContent = styled.div`
@@ -146,7 +147,7 @@ export const StyledFloatingContainer = styled.div`
   justify-content: center;
   margin-bottom: ${({ theme }) => theme.space[2]};
   background-color: ${({ theme }) => theme.color["white"]};
-  border-radius: ${({ theme }) => theme.borderRadius.md};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   padding: ${({ theme }) => theme.space[3]};
   padding-bottom: ${({ theme }) => theme.space[5]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
@@ -275,7 +276,7 @@ export const StyledUuidsFloatingContainer = styled.div`
   padding: ${({ theme }) => theme.space[2]} ${({ theme }) => theme.space[3]};
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  border-radius: ${({ theme }) => theme.borderRadius.md};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.1);
 `;
 

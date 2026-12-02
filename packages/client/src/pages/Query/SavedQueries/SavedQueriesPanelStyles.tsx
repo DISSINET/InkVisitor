@@ -1,3 +1,4 @@
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 
 // query rows line up with the folder label text, not the folder card edge:
@@ -22,31 +23,10 @@ export const StyledSavedQueriesRoot = styled.div`
   &:not(:last-child) {
     margin-right: var(--button-group-gap, 0.5rem);
   }
-`;
-
-// flat: the header ButtonGroup clips overflow, which would cut a shadow off
-export const StyledToggleButton = styled.button<{ $isActive?: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  // the height and corners of the small square icon buttons beside it in the box header
-  height: 2rem;
-  padding: 0 0.8rem;
-  // the query builder blue, so the button stands out from the box header in both themes
-  border: 1px solid ${({ theme }) => theme.color.query2};
-  border-radius: ${({ theme }) => theme.borderRadius["rounded-sm"]};
-  background-color: ${({ theme }) => theme.color["blue"][50]};
-  filter: ${({ $isActive }) => ($isActive ? "brightness(0.94)" : "none")};
-  cursor: pointer;
-  white-space: nowrap;
-  // the box header sets uppercase for its label
-  text-transform: none;
-  font-size: ${({ theme }) => theme.fontSize["sm"]};
-  font-weight: ${({ theme }) => theme.fontWeight.bold};
-  color: ${({ theme }) => theme.color["primary"]};
-  transition: filter 0.2s;
-  &:hover {
-    filter: brightness(0.94);
+  // the 2rem of the square icon buttons beside it in the box header; a labelled button
+  // takes its height from its content, which the folder icon and the label do not fill
+  > button {
+    height: 2rem;
   }
 `;
 
@@ -61,9 +41,8 @@ export const StyledPanel = styled.div`
   max-width: calc(100vw - 4rem);
   min-height: 0;
   padding: 0.75rem;
-  border-radius: ${({ theme }) => theme.borderRadius.md};
-  // shares its surface with the Queries toggle button, so the panel reads as
-  // an extension of the control that opened it
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
+  // the pale query builder blue, so the panel reads as part of the Query Builder
   background-color: ${({ theme }) => theme.color["blue"][50]};
   box-shadow: ${({ theme }) => theme.boxShadow.high};
   overflow: hidden;
@@ -175,7 +154,7 @@ export const StyledFolderCard = styled.div`
   flex-shrink: 0;
   padding: 0.4rem 0.5rem;
   border: 1px solid ${({ theme }) => theme.color["gray"][200]};
-  border-radius: ${({ theme }) => theme.borderRadius.md};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   background-color: ${({ theme }) => theme.color["gray"][150]};
 `;
 

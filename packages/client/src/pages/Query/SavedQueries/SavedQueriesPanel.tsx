@@ -52,7 +52,6 @@ import {
   StyledSaveOption,
   StyledSaveRow,
   StyledSavedQueriesRoot,
-  StyledToggleButton,
 } from "./SavedQueriesPanelStyles";
 
 interface SavedQueriesPanel {
@@ -376,17 +375,16 @@ const SavedQueriesPanel: React.FC<SavedQueriesPanel> = ({
   ];
 
   return (
-    <StyledSavedQueriesRoot>
-      <StyledToggleButton
-        ref={refs.setReference}
-        type="button"
-        aria-expanded={isOpen}
-        $isActive={isOpen}
+    // the panel anchors to this wrapper, since Button does not forward a ref; the panel is
+    // portaled elsewhere, so the wrapper is only as big as the button
+    <StyledSavedQueriesRoot ref={refs.setReference}>
+      <Button
+        icon={<IcoFolderOpen size={14} />}
+        label="Queries"
+        color="primary"
+        inverted={!isOpen}
         onClick={() => setIsOpen((open) => !open)}
-      >
-        <IcoFolderOpen size={14} />
-        Queries
-      </StyledToggleButton>
+      />
 
       {isOpen && (
         <FloatingPortal id="page-content">
