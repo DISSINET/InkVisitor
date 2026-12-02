@@ -11,7 +11,11 @@ import { setTreeInitialized } from "redux/features/territoryTree/treeInitializeS
 import { useAppDispatch } from "redux/hooks";
 import { scrollOverscanCount } from "Theme/constants";
 import { IcoListTree } from "Theme/icons";
-import { StyledResultsAnimatedWrap, StyledRow } from "./EntitySearchResultsStyles";
+import {
+  StyledResultsAnimatedWrap,
+  StyledRow,
+  StyledRowButton,
+} from "./EntitySearchResultsStyles";
 
 interface EntitySearchResults {
   results?: IResponseEntity[];
@@ -91,9 +95,16 @@ const Row: React.FC<Row> = ({ data, index, style }) => {
     return undefined;
   };
 
+  const button = renderButton();
+
   return (
     <StyledRow style={style}>
-      <EntityTag entity={entity} tooltipPosition="left" fullWidth button={renderButton()} />
+      <EntityTag
+        entity={entity}
+        tooltipPosition="left"
+        fullWidth
+        button={button && <StyledRowButton>{button}</StyledRowButton>}
+      />
     </StyledRow>
   );
 };
