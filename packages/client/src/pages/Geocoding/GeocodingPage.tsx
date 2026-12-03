@@ -92,6 +92,7 @@ export const GeocodingPage: React.FC = () => {
     projectContext,
     isConfigured,
     missingRoles,
+    isSettingsLoaded,
   } = useGeocodingConfig();
   // the location types as the page uses them: each with its subclass tree, every
   // Concept of which is a location type of its own. Only the settings window
@@ -709,7 +710,9 @@ export const GeocodingPage: React.FC = () => {
     down: "geocoding engine unreachable - manual assignment only",
   };
 
-  const rolesMissing = engineState === "up" && !isConfigured;
+  // the roles read as empty until the settings row answers, and the notice this
+  // gates opens the settings modal, which keeps the roles it mounted with
+  const rolesMissing = engineState === "up" && isSettingsLoaded && !isConfigured;
   const engineBlockedReason = engineReady
     ? undefined
     : rolesMissing

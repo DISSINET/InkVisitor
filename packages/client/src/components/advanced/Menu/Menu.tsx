@@ -64,7 +64,6 @@ export const Menu: React.FC<Menu> = ({
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [showGlobalValidations, setShowGlobalValidations] = useState<boolean>(false);
   const [showGeocodingSettings, setShowGeocodingSettings] = useState<boolean>(false);
-  const { roles: geocodingRoles, projectContext: geocodingProjectContext } = useGeocodingConfig();
 
   const navPages: IPage[] = [
     { id: "main", label: "Main", color: "info", href: "/", icon: <FaBookOpen size={16} /> },
@@ -262,12 +261,25 @@ export const Menu: React.FC<Menu> = ({
         <GlobalValidationsModal setShowGlobalValidations={setShowGlobalValidations} />
       )}
       {showGeocodingSettings && (
-        <GeocodingSettingsModal
-          roles={geocodingRoles}
-          projectContext={geocodingProjectContext}
-          onClose={() => setShowGeocodingSettings(false)}
-        />
+        <MenuGeocodingSettings onClose={() => setShowGeocodingSettings(false)} />
       )}
     </>
   );
+};
+
+interface MenuGeocodingSettings {
+  onClose: () => void;
+}
+
+/**
+ * Reads the geocoding settings only while the modal is open, so pages other
+ * than Geocoding never request them. The modal takes its draft from the props
+ * on mount, so it waits for the settings row before it renders.
+ */
+const MenuGeocodingSettings: React.FC<MenuGeocodingSettings> = ({ onClose }) => {
+  const { roles, projectContext, isSettingsLoaded } = useGeocodingConfig();
+  if (!isSettingsLoaded) {
+    return null;
+  }
+  return <GeocodingSettingsModal roles={roles} projectContext={projectContext} onClose={onClose} />;
 };
