@@ -15,8 +15,7 @@ import {
 import {
   BatchAction,
   batchOptions,
-  ownerOnlyBatchActions,
-  restrictedBatchActions,
+  isBatchActionOffered,
 } from "./ExplorerTable/types";
 import { ButtonSize } from "types";
 import { IcoExchange } from "Theme/icons";
@@ -36,6 +35,8 @@ export interface ExplorerSelectionControls {
   onApplyBatchAction: () => void;
   /** When false, data-mutating batch actions (add metaprop / reference / relation) are hidden. */
   canBatchEdit?: boolean;
+  /** When false, the replace relation batch action is hidden (viewers). */
+  canBatchReplace?: boolean;
   /** When false, owner-only batch actions (export as json) are hidden. */
   isOwner?: boolean;
   /** True while an export is being prepared on the server. */
@@ -120,10 +121,12 @@ const ExplorerControlBar: React.FC<ExplorerControlBarProps> = ({
                 selection.setBatchActionSelected(newSelectedAction);
               }
             }}
-            options={batchOptions.filter(
-              (o) =>
-                (selection.canBatchEdit || !restrictedBatchActions.has(o.value)) &&
-                (selection.isOwner || !ownerOnlyBatchActions.has(o.value))
+            options={batchOptions.filter((o) =>
+              isBatchActionOffered(o.value, {
+                canBatchEdit: !!selection.canBatchEdit,
+                canBatchReplace: !!selection.canBatchReplace,
+                isOwner: !!selection.isOwner,
+              })
             )}
           />
           <Button

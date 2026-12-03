@@ -41,6 +41,8 @@ interface ExplorerBoxProps {
 
   /** When false only read-only batch actions (open, copy, export) are offered. */
   canBatchEdit?: boolean;
+  /** When false the replace relation batch action is not offered. */
+  canBatchReplace?: boolean;
   /** When false the owner-only batch actions are hidden too. */
   isOwner?: boolean;
 }
@@ -63,6 +65,7 @@ export const ExplorerBox: React.FC<ExplorerBoxProps> = ({
   onToggleIncludeEquivalents = () => {},
   onToggleIncludeSubordinates = () => {},
   canBatchEdit = false,
+  canBatchReplace = false,
   isOwner = false,
 }) => {
   const isStats = state.view.mode === Explore.EViewMode.Stats;
@@ -107,6 +110,7 @@ export const ExplorerBox: React.FC<ExplorerBoxProps> = ({
                     onApplyBatchAction: controls.handleApplyBatchAction,
                     isExporting: controls.isExporting,
                     canBatchEdit,
+                    canBatchReplace,
                     isOwner,
                   }
             }
@@ -177,9 +181,13 @@ export const ExplorerBox: React.FC<ExplorerBoxProps> = ({
               controls.setIsBatchModalOpen(false);
             }
           }}
+          onClearSelection={controls.clearSelection}
           onApplyAction={() => {
             controls.setIsBatchModalOpen(false);
             queryClient.invalidateQueries({ queryKey: ["entity"] });
+            queryClient.invalidateQueries({ queryKey: ["audit"] });
+            queryClient.invalidateQueries({ queryKey: ["statement"] });
+            queryClient.invalidateQueries({ queryKey: ["territory"] });
             invalidateExplorerQuery();
           }}
         />
