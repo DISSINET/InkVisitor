@@ -729,7 +729,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
             />
             <StyledDraftModeHint>
               {
-                "Draft mode. Nothing is saved until Import, so suggesters can't create new entities. The × on a row leaves its entity out until you bring it back."
+                "Draft mode. Nothing is saved until Import; a new entity made in a suggester becomes a draft. The × on a row leaves its entity out until you bring it back."
               }
             </StyledDraftModeHint>
             <ButtonGroup>
