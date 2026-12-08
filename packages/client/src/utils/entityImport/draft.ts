@@ -790,6 +790,50 @@ export const reorderDraftRelations = (draft: ImportDraft, orderedIds: string[]):
   };
 };
 
+/**
+ * The order value that puts a moved stored relation between its stored
+ * neighbours in `orderedIds`. The server keeps an order value no sibling
+ * holds and puts a taken one after its holder, and the import writes the
+ * moved relations one by one, so the value avoids what any sibling holds as
+ * stored and as moved. Undefined for a relation of the import, or one with no
+ * order value.
+ */
+const storedOrderAt = (
+  draft: ImportDraft,
+  orderedIds: string[],
+  relationId: string
+): number | undefined => {
+  const orderOf = (id: string | undefined) =>
+    draft.relations.find((relation) => relation.id === id)?.order;
+  if (!isStoredRelation(draft, relationId) || typeof orderOf(relationId) !== "number") {
+    return undefined;
+  }
+  const stored = orderedIds.filter(
+    (id) => id === relationId || (isStoredRelation(draft, id) && typeof orderOf(id) === "number")
+  );
+  const at = stored.indexOf(relationId);
+  const before = orderOf(stored[at - 1]);
+  const after = orderOf(stored[at + 1]);
+  const bound = before ?? after;
+  if (bound === undefined) {
+    return orderOf(relationId);
+  }
+  const taken = new Set(
+    stored
+      .filter((id) => id !== relationId)
+      .flatMap((id) => [
+        orderOf(id),
+        draft.storedRelations?.find((relation) => relation.id === id)?.order,
+      ])
+  );
+  let order =
+    before === undefined ? bound - 1 : after === undefined ? bound + 1 : (before + after) / 2;
+  while (taken.has(order)) {
+    order = (order + bound) / 2;
+  }
+  return order;
+};
+
 export const deleteDraftRelation = (draft: ImportDraft, relationId: string): ImportDraft => ({
   ...draft,
   relations: draft.relations.filter((relation) => relation.id !== relationId),
@@ -1225,7 +1269,13 @@ export const createDraftWrites = (
     moveRelation: (siblings, relationId, index) => {
       const ids = siblings.map((relation) => relation.id).filter((id) => id !== relationId);
       ids.splice(index, 0, relationId);
-      return settle((draft) => reorderDraftRelations(draft, ids));
+      return settle((draft) => {
+        const reordered = reorderDraftRelations(draft, ids);
+        const order = storedOrderAt(reordered, ids, relationId);
+        return order === undefined
+          ? reordered
+          : updateDraftRelation(reordered, relationId, { order });
+      });
     },
     // a draft joins its own group; groups of stored entities are merged by
     // the server when the import creates the relation

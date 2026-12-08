@@ -204,6 +204,30 @@ describe("createDraftWrites", () => {
     expect(draft().relations.map((item) => item.id)).toEqual(["r4", "r2", "r3", "r1"]);
   });
 
+  it("gives a stored relation dragged between two others an order value between theirs", async () => {
+    const stored = [0, 1, 2].map((order) => ({
+      ...relation(`s${order}`, RelationEnums.Type.Superclass, "dog", `class${order}`),
+      order,
+    }));
+    const { writes, draft } = writesOn(
+      addStoredRelations({ ...baseDraft(), relations: [], appends: { dog: {} as never } }, stored)
+    );
+
+    await writes.moveRelation(draft().relations, "s2", 1);
+    await writes.moveRelation(draft().relations, "s0", 2);
+
+    expect(draft().relations.map((item) => [item.id, item.order])).toEqual([
+      ["s2", 0.5],
+      ["s1", 1],
+      // 2 is the stored order of s2, which Import may not have changed yet
+      ["s0", 1.5],
+    ]);
+    expect(storedRelationChanges(draft()).updated).toEqual([
+      { before: stored[0], changes: { order: 1.5 } },
+      { before: stored[2], changes: { order: 0.5 } },
+    ]);
+  });
+
   it("joins a synonym group: the draft's own one, or a new one", async () => {
     const { writes, draft } = writesOn(baseDraft());
     const [dog, puppy] = draft().entities;
