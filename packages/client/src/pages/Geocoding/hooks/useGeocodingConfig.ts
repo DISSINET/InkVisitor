@@ -42,6 +42,11 @@ export interface ResolvedGeocodingConfig {
   /** Role names still unassigned, for a message that says what is missing. */
   missingRoles: string[];
   isLoading: boolean;
+  /**
+   * True once the settings row has answered, row or no row. Unlike `isLoading`
+   * it never goes back to false, so a refetch cannot unmount what waited on it.
+   */
+  isSettingsLoaded: boolean;
 }
 
 /**
@@ -102,7 +107,11 @@ export const unionSources = (...layers: (string[] | undefined)[]): string[] =>
   Array.from(new Set(layers.flatMap((layer) => layer ?? []))).sort();
 
 export const useGeocodingConfig = (): ResolvedGeocodingConfig => {
-  const { data: stored, isFetching: loadingSettings } = useQuery({
+  const {
+    data: stored,
+    isFetching: loadingSettings,
+    isPending: settingsPending,
+  } = useQuery({
     queryKey: ["geocoding-settings"],
     queryFn: async () => {
       const response = await api.settingGet(GEOCODING_SETTINGS_KEY, {
@@ -158,6 +167,7 @@ export const useGeocodingConfig = (): ResolvedGeocodingConfig => {
       isConfigured: !!roles.geometry,
       missingRoles,
       isLoading: loadingSettings || loadingUser,
+      isSettingsLoaded: !settingsPending,
     };
-  }, [roles, projectContext, user, loadingSettings, loadingUser]);
+  }, [roles, projectContext, user, loadingSettings, loadingUser, settingsPending]);
 };

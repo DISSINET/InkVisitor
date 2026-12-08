@@ -73,7 +73,7 @@ describe("draft edits", () => {
 
     draft = updateDraftEntity(draft, "dog", { class: EntityEnums.Class.Person });
     expect(draft.entities[0].class).toBe(EntityEnums.Class.Person);
-    expect(draft.entities[0].data).toEqual({});
+    expect(draft.entities[0].data).toEqual({ logicalType: EntityEnums.LogicalType.Definite });
   });
 
   it("creates, updates and deletes relations", () => {
