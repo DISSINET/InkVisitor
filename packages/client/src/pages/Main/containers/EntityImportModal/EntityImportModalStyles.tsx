@@ -511,6 +511,12 @@ export const StyledAppendRowLabel = styled.span`
   color: ${({ theme }) => theme.color["greyer"]};
 `;
 
+// the drafts stay mounted while the import writes, so a conflict shows them
+// with the selection, viewed marks and filter they had
+export const StyledDraftsStep = styled.div<{ $hidden: boolean }>`
+  display: ${({ $hidden }) => ($hidden ? "none" : "contents")};
+`;
+
 export const StyledProgress = styled.p`
   font-size: ${({ theme }) => theme.fontSize["sm"]};
   color: ${({ theme }) => theme.color["black"]};

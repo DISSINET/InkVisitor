@@ -56,6 +56,8 @@ interface EntityImportDraftList {
   // the list's width in px, which the column beside the Detail shares
   width: number;
   onWidthChange: (width: number) => void;
+  // the keys don't move through the rows while the list is hidden
+  isHidden?: boolean;
 }
 
 /**
@@ -122,6 +124,7 @@ export const EntityImportDraftList: React.FC<EntityImportDraftList> = ({
   onAllConflictChoices,
   width,
   onWidthChange,
+  isHidden = false,
 }) => {
   const resizeTo = (next: number) => {
     const clamped = clampWidth(next);
@@ -202,7 +205,7 @@ export const EntityImportDraftList: React.FC<EntityImportDraftList> = ({
   // keys move the caret
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
+      if (isHidden || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) {
         return;
       }
       const target = event.target as HTMLElement | null;

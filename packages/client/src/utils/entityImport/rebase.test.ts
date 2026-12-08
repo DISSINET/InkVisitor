@@ -161,6 +161,30 @@ describe("rebaseEntity", () => {
     expect(rebased.references.map((item) => item.id)).toEqual(["r-db"]);
   });
 
+  it("takes what both added as append does: labels and notes trimmed, Values by text", () => {
+    const base = entity();
+    const ours = entity({
+      labels: ["wolf", "Brno "],
+      notes: ["a note "],
+      references: [reference("r-draft", "book", "value-copy")],
+    });
+    const theirs = entity({
+      labels: ["wolf", "Brno"],
+      notes: ["a note"],
+      references: [reference("r-db", "book", "value-db")],
+    });
+    // the draft's Value copy and the stored Value hold the same text
+    const same = (storedId: string, importedId: string) =>
+      storedId === importedId || (storedId === "value-db" && importedId === "value-copy");
+
+    const { entity: rebased, skipped } = rebaseEntity(base, ours, theirs, [], labelOf, same);
+
+    expect(rebased.labels).toEqual(["wolf", "Brno"]);
+    expect(rebased.notes).toEqual(["a note"]);
+    expect(rebased.references.map((item) => item.id)).toEqual(["r-db"]);
+    expect(skipped).toEqual({ labels: 1, notes: 1, props: 0, references: 1 });
+  });
+
   it("keeps the database version of a metaprop changed on both sides, and says so", () => {
     const base = entity({ props: [prop("p1", "colour", "grey")] });
     const ours = entity({ props: [prop("p1", "colour", "white")] });

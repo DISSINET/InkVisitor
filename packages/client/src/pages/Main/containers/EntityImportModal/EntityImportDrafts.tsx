@@ -48,6 +48,8 @@ interface EntityImportDrafts {
   onRebase: (entityId: string) => void;
   errors: ImportIssue[];
   notes: ImportIssue[];
+  // hidden while the import writes, kept mounted to keep its state
+  isHidden?: boolean;
 }
 
 /**
@@ -66,6 +68,7 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
   onRebase,
   errors,
   notes,
+  isHidden = false,
 }) => {
   const tabs = useMemo(() => tabEntities(draft), [draft]);
   // the first row of the list, where the selection goes when it has none
@@ -240,6 +243,7 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
             onAllConflictChoices={onAllConflictChoices}
             width={sideWidth}
             onWidthChange={setSideWidth}
+            isHidden={isHidden}
           />
 
           <StyledDraftDetail id={DRAFT_DETAIL_ELEMENT_ID}>

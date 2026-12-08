@@ -122,6 +122,13 @@ export const sameEntityBy =
     );
   };
 
+// labels and notes compare trimmed, because surrounding whitespace is
+// invisible in Detail
+export const sameText = (stored: string, imported: string) => stored.trim() === imported.trim();
+
+export const sameReference = (stored: IReference, imported: IReference, same: SameEntity) =>
+  same(stored.resource, imported.resource) && same(stored.value, imported.value);
+
 const sameProp = (stored: IProp, imported: IProp, same: SameEntity) =>
   same(stored.type.entityId, imported.type.entityId) &&
   same(stored.value.entityId, imported.value.entityId);
@@ -249,12 +256,7 @@ const mergeReferences = (
 ): IReference[] => {
   const merged = [...stored];
   for (const reference of imported) {
-    if (
-      merged.some(
-        (candidate) =>
-          same(candidate.resource, reference.resource) && same(candidate.value, reference.value)
-      )
-    ) {
+    if (merged.some((candidate) => sameReference(candidate, reference, same))) {
       skips.references++;
     } else {
       merged.push(reference);
@@ -379,7 +381,7 @@ export const mergeIntoStored = (
 
   const notes = [...stored.notes];
   imported.notes.forEach((note) => {
-    if (notes.some((candidate) => candidate.trim() === note.trim())) {
+    if (notes.some((candidate) => sameText(candidate, note))) {
       skipped.notes++;
     } else {
       notes.push(note);

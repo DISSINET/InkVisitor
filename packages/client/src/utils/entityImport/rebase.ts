@@ -6,6 +6,8 @@ import {
   labelsDiffer,
   SameEntity,
   sameEntityBy,
+  sameReference,
+  sameText,
   SKIPPED_DATA_KEYS,
 } from "./appendMerge";
 import { ImportDraft } from "./draft";
@@ -61,8 +63,13 @@ const resolve = (
 };
 
 /** The stored items now, without those the draft removed, plus those it added. */
-const mergeList = <T>(base: T[], ours: T[], theirs: T[]): T[] => {
-  const has = (list: T[], item: T) => list.some((candidate) => sameJson(candidate, item));
+const mergeList = <T>(
+  base: T[],
+  ours: T[],
+  theirs: T[],
+  isSame: (a: T, b: T) => boolean = sameJson
+): T[] => {
+  const has = (list: T[], item: T) => list.some((candidate) => isSame(candidate, item));
   return [
     ...theirs.filter((item) => has(ours, item) || !has(base, item)),
     ...ours.filter((item) => !has(base, item) && !has(theirs, item)),
@@ -70,8 +77,16 @@ const mergeList = <T>(base: T[], ours: T[], theirs: T[]): T[] => {
 };
 
 const rebaseLabels = (base: string[], ours: string[], theirs: string[], rebase: Rebase) => {
-  const main = resolve("labels[0]", base[0], ours[0], theirs[0], rebase) as string;
-  return [main, ...mergeList(base, ours, theirs).filter((label) => label !== main)];
+  // main labels that differ only in whitespace are the stored one, as append
+  // skips such a label
+  const main =
+    ours[0] !== theirs[0] && sameText(ours[0], theirs[0])
+      ? theirs[0]
+      : (resolve("labels[0]", base[0], ours[0], theirs[0], rebase) as string);
+  return [
+    main,
+    ...mergeList(base, ours, theirs, sameText).filter((label) => !sameText(label, main)),
+  ];
 };
 
 const rebaseData = (
@@ -238,12 +253,16 @@ export const rebaseEntity = (
   };
   // a label or note both sides added is in the database now
   const bothAdded = (before: string[], own: string[], stored: string[]) =>
-    own.filter((item) => !before.includes(item) && stored.includes(item)).length;
+    own.filter(
+      (item) =>
+        !before.some((other) => sameText(other, item)) &&
+        stored.some((other) => sameText(other, item))
+    ).length;
   rebase.skipped.labels = bothAdded(base.labels, ours.labels, theirs.labels);
   rebase.skipped.notes = bothAdded(base.notes, ours.notes, theirs.notes);
   const entity: IEntity = { ...theirs };
   entity.labels = rebaseLabels(base.labels, ours.labels, theirs.labels, rebase);
-  entity.notes = mergeList(base.notes, ours.notes, theirs.notes);
+  entity.notes = mergeList(base.notes, ours.notes, theirs.notes, sameText);
   for (const field of ["detail", "language", "status", "legacyId"] as const) {
     (entity as unknown as Record<string, unknown>)[field] = resolve(
       field,
@@ -263,7 +282,7 @@ export const rebaseEntity = (
     (reference) => `reference ${quote(labelOf(reference.resource))}`,
     undefined,
     undefined,
-    (stored, own) => stored.resource === own.resource && stored.value === own.value,
+    (stored, own) => sameReference(stored, own, same),
     () => rebase.skipped.references++
   );
   return { entity, conflicts: rebase.conflicts, notes: rebase.notes, skipped: rebase.skipped };

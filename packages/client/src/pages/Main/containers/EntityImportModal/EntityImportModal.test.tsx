@@ -28,6 +28,18 @@ vi.mock("api", () => {
   };
   return { default: new Proxy({}, { get: (_target, key: string) => calls[key] ?? answer }) };
 });
+// a test sets it to have the import answer this outcome before it writes anything
+const { writeOutcome } = vi.hoisted(() => ({ writeOutcome: { current: undefined as unknown } }));
+vi.mock("utils/entityImport", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("utils/entityImport")>();
+  return {
+    ...actual,
+    writeImport: (...args: Parameters<typeof actual.writeImport>) =>
+      writeOutcome.current
+        ? new Promise((resolve) => setTimeout(() => resolve(writeOutcome.current)))
+        : actual.writeImport(...args),
+  };
+});
 vi.mock("hooks/react-query", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useUserQuery: () => ({ data: { options: { defaultLanguage: "eng" } } }),
@@ -222,6 +234,42 @@ describe("EntityImportModal", () => {
     expect(buttonNamed("undo append")).toBeUndefined();
     expect(buttonNamed("append to it")).toBeDefined();
     expect(document.body.textContent).toContain('no longer appended to "TEST dog"');
+  });
+
+  it("keeps the selection and the filter of the drafts through a conflict at Import", async () => {
+    entitiesGet.mockResolvedValue({ data: [] });
+    await pasteAndValidate([
+      { class: "C", labels: ["TEST dog"] },
+      { class: "C", labels: ["TEST cat"] },
+    ]);
+    const rowNamed = (label: string) =>
+      [...document.querySelectorAll('[role="button"][aria-current]')].find((row) =>
+        row.textContent?.includes(label)
+      ) as HTMLElement;
+    await act(async () => rowNamed("TEST cat").click());
+    const filter = document.querySelector(
+      'input[placeholder="filter by label"]'
+    ) as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(filter, "cat");
+      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    writeOutcome.current = { status: "conflict", errors: [{ message: "TEST conflict" }] };
+    try {
+      await clickValidating("Import 2 entities");
+      expect(document.body.textContent).toContain("Creating 0/2");
+      await act(afterPaint);
+    } finally {
+      writeOutcome.current = undefined;
+    }
+
+    expect(document.body.textContent).toContain("TEST conflict");
+    expect(rowNamed("TEST cat").getAttribute("aria-current")).toBe("true");
+    expect(
+      (document.querySelector('input[placeholder="filter by label"]') as HTMLInputElement).value
+    ).toBe("cat");
   });
 
   it("asks before closing when the drafts were changed", async () => {

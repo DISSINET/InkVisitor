@@ -61,6 +61,7 @@ import {
   StyledHint,
   StyledInputHint,
   StyledLoadArea,
+  StyledDraftsStep,
   StyledProgress,
   StyledResult,
   StyledResultFailure,
@@ -656,8 +657,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
           </StyledStep>
         )}
 
-        {step === "drafts" && draft && (
-          <>
+        {(step === "drafts" || isWriting) && draft && (
+          <StyledDraftsStep $hidden={isWriting}>
             {draftCount === 0 && (
               <StyledHint>{"Every entity was left out; there is nothing to create."}</StyledHint>
             )}
@@ -673,8 +674,9 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
               onRebase={handleRebase}
               errors={draftErrors}
               notes={draftNotes}
+              isHidden={isWriting}
             />
-          </>
+          </StyledDraftsStep>
         )}
 
         {step === "writing" && (
