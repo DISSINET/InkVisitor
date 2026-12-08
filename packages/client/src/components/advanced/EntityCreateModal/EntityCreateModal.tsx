@@ -94,15 +94,20 @@ export const EntityCreateModal: React.FC<EntityCreateModal> = ({
     setShowModal(true);
   }, []);
 
+  // a class the modal does not offer, such as Statement for a draft, falls back
+  // to the first one it offers
+  const initialCategory =
+    categorySelected && entityClasses.includes(categorySelected)
+      ? categorySelected
+      : entityClasses[0];
+
   // Statements are not meant to carry a label — start empty so the hint
   // placeholder shows instead of prefilling the selected text.
   const [label, setLabel] = useState(
-    categorySelected === EntityEnums.Class.Statement ? "" : labelTyped
+    initialCategory === EntityEnums.Class.Statement ? "" : labelTyped
   );
   const [detailTyped, setDetailTyped] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<EntityEnums.Class>(
-    categorySelected || entityClasses[0]
-  );
+  const [selectedCategory, setSelectedCategory] = useState<EntityEnums.Class>(initialCategory);
   const [selectedLanguage, setSelectedLanguage] = useState<EntityEnums.Language>(
     languageSelected || EntityEnums.Language.Empty
   );
