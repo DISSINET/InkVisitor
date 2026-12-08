@@ -33,7 +33,8 @@ export type ImportWriteOutcome =
       status: "rolledBack";
       failure: string;
       entityCount: number;
-      appendCount: number;
+      // the appended entities put back as they were stored
+      revertedAppendIds: string[];
       relationCount: number;
       // stored relations changed or unlinked, then put back
       storedRelationCount: number;
@@ -343,7 +344,7 @@ export const writeImport = async (
     status: "rolledBack",
     failure,
     entityCount: createdEntityIds.length,
-    appendCount: appendedIds.length,
+    revertedAppendIds: appendedIds,
     relationCount: relationsToDelete.length,
     storedRelationCount: updatedRelations.length + deletedRelations.length,
   };

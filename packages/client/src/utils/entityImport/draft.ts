@@ -11,7 +11,7 @@ import { EntityWrites, ImportMarks, LOCAL_WRITE_RESPONSE } from "hooks/useEntity
 import { v4 as uuidv4 } from "uuid";
 import { AppendInfo, applyConflictChoice } from "./appendMerge";
 import { buildEntityJson } from "./entityJson";
-import { count, getAtPath, isPlainObject, setAtPath, unique } from "./helpers";
+import { count, getAtPath, isPlainObject, sameJson, setAtPath, unique } from "./helpers";
 import { normalizeEntities } from "./normalizeEntities";
 import { collectEntityRefs } from "./references";
 import { relationKey } from "./relations";
@@ -281,6 +281,36 @@ export const withLoadedSince = (
     },
     loadedRelations
   );
+};
+
+/**
+ * Takes the new `updatedAt` of the appended entities a rolled-back import put
+ * back: the rollback's own update moved it, so the retry would find them
+ * changed. One that holds anything else than the drafts loaded stays stale.
+ */
+export const withRevertedAppends = (draft: ImportDraft, current: IEntity[]): ImportDraft => {
+  const withoutTime = (entity: IEntity) => ({ ...entity, updatedAt: undefined });
+  const reverted = current.filter((entity) => {
+    const append = draft.appends?.[entity.id];
+    return append && sameJson(withoutTime(append.stored), withoutTime(entity));
+  });
+  return reverted.length
+    ? {
+        ...draft,
+        appends: {
+          ...draft.appends,
+          ...Object.fromEntries(
+            reverted.map((entity) => {
+              const append = draft.appends![entity.id];
+              return [
+                entity.id,
+                { ...append, stored: { ...append.stored, updatedAt: entity.updatedAt } },
+              ];
+            })
+          ),
+        },
+      }
+    : draft;
 };
 
 /**

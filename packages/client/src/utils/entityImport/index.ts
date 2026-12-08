@@ -43,6 +43,7 @@ export {
   tabEntities,
   updateDraftEntity,
   withLoadedSince,
+  withRevertedAppends,
   updateDraftRelation,
 } from "./draft";
 export type { AppendUndo, ImportDraft } from "./draft";

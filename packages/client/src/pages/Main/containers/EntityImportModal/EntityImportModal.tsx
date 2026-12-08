@@ -48,6 +48,7 @@ import {
   tabEntities,
   validateImport,
   withLoadedSince,
+  withRevertedAppends,
   writeImport,
 } from "utils/entityImport";
 import { getStoredUserRole } from "utils/userStorage";
@@ -584,6 +585,13 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     } else {
       setOutcome(result);
       setStep("result");
+      if (result.status === "rolledBack" && result.revertedAppendIds.length) {
+        // a failed load leaves them stale, as the database may have changed
+        importDataSource
+          .getEntities(result.revertedAppendIds)
+          .then((current) => setDraft((drafts) => drafts && withRevertedAppends(drafts, current)))
+          .catch(() => {});
+      }
     }
   };
 
@@ -677,7 +685,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
           <StyledResult>
             <StyledResultFailure>{outcome.failure}</StyledResultFailure>
             <p>
-              {`Rolled back: ${outcome.entityCount} entities, ${outcome.appendCount} appends, ${outcome.relationCount} relations, ${outcome.storedRelationCount} stored relations put back. Nothing was imported.`}
+              {`Rolled back: ${outcome.entityCount} entities, ${outcome.revertedAppendIds.length} appends, ${outcome.relationCount} relations, ${outcome.storedRelationCount} stored relations put back. Nothing was imported.`}
             </p>
           </StyledResult>
         )}

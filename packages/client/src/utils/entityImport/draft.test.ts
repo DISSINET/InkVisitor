@@ -29,6 +29,7 @@ import {
   updateDraftEntity,
   updateDraftRelation,
   withLoadedSince,
+  withRevertedAppends,
 } from "./draft";
 import { normalizeEntities } from "./normalizeEntities";
 import { ImportPlan } from "./types";
@@ -886,6 +887,28 @@ describe("undoAppend", () => {
     expect(undone.entities.map((entity) => entity.id)).toEqual(["dog", "cat"]);
     expect(undone.entities[0].props[0].value.entityId).toBe("cat");
     expect(undone.appends).toEqual({});
+  });
+});
+
+describe("withRevertedAppends", () => {
+  it("takes the new updatedAt of an entity put back as loaded, and leaves one changed since", () => {
+    const stored = (id: string) =>
+      ({ ...existingEntity(id), notes: ["old"], updatedAt: "t1" }) as unknown as IEntity;
+    const draft: ImportDraft = {
+      ...baseDraft(),
+      appends: {
+        wolf: { stored: stored("wolf"), conflicts: [], skipped: {} as never },
+        fox: { stored: stored("fox"), conflicts: [], skipped: {} as never },
+      },
+    };
+
+    const refreshed = withRevertedAppends(draft, [
+      { ...stored("wolf"), updatedAt: "t2" } as unknown as IEntity,
+      { ...stored("fox"), notes: ["edited by someone"], updatedAt: "t2" } as unknown as IEntity,
+    ]);
+
+    expect(String(refreshed.appends!.wolf.stored.updatedAt)).toBe("t2");
+    expect(String(refreshed.appends!.fox.stored.updatedAt)).toBe("t1");
   });
 });
 

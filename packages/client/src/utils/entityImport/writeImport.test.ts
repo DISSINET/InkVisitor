@@ -147,7 +147,7 @@ describe("writeImport", () => {
       status: "rolledBack",
       failure: 'Failed at entity "cat": entity cannot be created',
       entityCount: 1,
-      appendCount: 0,
+      revertedAppendIds: [],
       relationCount: 0,
       storedRelationCount: 0,
     });
@@ -308,7 +308,10 @@ describe("writeImport", () => {
       server.api
     );
 
-    expect(outcome).toMatchObject({ status: "rolledBack", appendCount: 1 });
+    expect(outcome).toMatchObject({
+      status: "rolledBack",
+      revertedAppendIds: ["wolf"],
+    });
     expect(server.entities.get("wolf")!.notes).toEqual(["old"]);
   });
 

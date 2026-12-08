@@ -671,6 +671,12 @@ const EntitySuggesterFull: React.FC<
         }}
         isWrongDropCategory={isWrongDropCategory}
         disableCreate={disableCreate}
+        // the import leaves Statements out, so a draft can only point at a stored one
+        createBlockedReason={
+          createDraft && selectedCategory === EntityEnums.Class.Statement
+            ? "Statements can't be created in the import; pick one from the search"
+            : undefined
+        }
         disableButtons={disableButtons}
         disableEnter={disableEnter}
         inputWidth={inputWidth}
