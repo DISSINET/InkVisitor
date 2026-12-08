@@ -130,6 +130,20 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   // the drafts as Validate opened them, to tell whether they were edited
   const validatedSnapshot = useRef("");
   const [draftErrors, setDraftErrors] = useState<ImportIssue[]>([]);
+  // an append checks the appended entities but not their stored relations, so
+  // the stale issues of an earlier Import stay, with their way to the current
+  // version; one the append reports again is listed once
+  const replaceErrorsKeepingStale = (issues: ImportIssue[]) =>
+    setDraftErrors((errors) => [
+      ...errors.filter(
+        (issue) =>
+          issue.stale &&
+          !issues.some(
+            (other) => other.entityId === issue.entityId && other.message === issue.message,
+          ),
+      ),
+      ...issues,
+    ]);
   const [draftNotes, setDraftNotes] = useState<ImportIssue[]>([]);
   // every "append to it" still in the drafts, by stored id
   const [appendRecords, setAppendRecords] = useState<Record<string, AppendRecord>>({});
@@ -355,7 +369,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         storedRelationChanges: storedRelationChanges(replaced),
       });
       if (!plan) {
-        setDraftErrors(issuesWithEntityIds(replaced, errors));
+        // the draft keeps its own id, as the append didn't happen
+        replaceErrorsKeepingStale(issuesWithEntityIds(draft, errors));
         return false;
       }
       const next = draftAfterAppend(replaced, plan);
@@ -372,14 +387,16 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         ),
         [storedId]: { undo: appendUndoOf(draft, entityId, storedId), storedLabel },
       }));
-      setDraftErrors([]);
+      replaceErrorsKeepingStale([]);
       setDraftNotes((notes) => [
         ...notes,
         { label, message: `appended to "${storedLabel}" in the database` },
       ]);
       return true;
     } catch (error) {
-      setDraftErrors([{ message: `Validation could not finish: ${errorMessage(error)}` }]);
+      replaceErrorsKeepingStale([
+        { message: `Validation could not finish: ${errorMessage(error)}` },
+      ]);
       return false;
     } finally {
       setIsValidating(false);
