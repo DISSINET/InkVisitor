@@ -12,7 +12,7 @@ const relation = (id: string, type: RelationEnums.Type, ...entityIds: string[]) 
 
 /**
  * An in-memory server: entities and relations it holds, the calls it received,
- * and the synonym merge the real server performs on create.
+ * and the synonym merge the real server performs on create and update.
  */
 const fakeServer = (options: {
   existing?: IEntity[];
@@ -25,6 +25,21 @@ const fakeServer = (options: {
   const entities = new Map((options.existing ?? []).map((item) => [item.id, item]));
   const relations = new Map((options.relations ?? []).map((item) => [item.id, item]));
   const calls: string[] = [];
+  const save = (item: Relation.IRelation) => {
+    if (item.type === RelationEnums.Type.Synonym) {
+      const siblings = [...relations.values()].filter(
+        (other) =>
+          other.id !== item.id &&
+          other.type === RelationEnums.Type.Synonym &&
+          other.entityIds.some((entityId) => item.entityIds.includes(entityId))
+      );
+      const merged = new Set([...item.entityIds, ...siblings.flatMap((other) => other.entityIds)]);
+      siblings.forEach((other) => relations.delete(other.id));
+      relations.set(item.id, { ...item, entityIds: [...merged].sort() });
+      return;
+    }
+    relations.set(item.id, item);
+  };
 
   const api: ImportWriteApi = {
     getEntities: async (ids) => ids.filter((id) => entities.has(id)).map((id) => entities.get(id)!),
@@ -53,22 +68,11 @@ const fakeServer = (options: {
       if (item.id === options.failRelation) {
         throw { error: "ModelNotValidError", message: "relation refused" };
       }
-      if (item.type === RelationEnums.Type.Synonym) {
-        const siblings = [...relations.values()].filter(
-          (other) =>
-            other.type === RelationEnums.Type.Synonym &&
-            other.entityIds.some((entityId) => item.entityIds.includes(entityId))
-        );
-        const merged = new Set([...item.entityIds, ...siblings.flatMap((other) => other.entityIds)]);
-        siblings.forEach((other) => relations.delete(other.id));
-        relations.set(item.id, { ...item, entityIds: [...merged].sort() });
-        return;
-      }
-      relations.set(item.id, item);
+      save(item);
     },
     updateRelation: async (relationId, changes) => {
       calls.push(`update relation ${relationId} ${Object.keys(changes).join(",")}`);
-      relations.set(relationId, { ...relations.get(relationId)!, ...changes });
+      save({ ...relations.get(relationId)!, ...changes });
     },
     deleteRelation: async (relationId) => {
       calls.push(`delete relation ${relationId}`);
@@ -364,6 +368,39 @@ describe("writeImport", () => {
     expect(outcome).toMatchObject({ status: "rolledBack", storedRelationCount: 2 });
     expect(server.relations.get("s1")).toEqual(scl);
     expect(server.relations.get("s2")).toEqual(ant);
+  });
+
+  it("restores synonym groups the server merged into a changed stored synonym", async () => {
+    const stored = { ...entity("wolf"), updatedAt: "t1" } as unknown as IEntity;
+    // members in the order the server keeps them
+    const cloud = relation("c", RelationEnums.Type.Synonym, "canine", "wolf");
+    const group = relation("g", RelationEnums.Type.Synonym, "animal", "hound");
+    const server = fakeServer({
+      existing: [stored, entity("canine"), entity("hound"), entity("animal")],
+      relations: [cloud, group],
+      failRelation: "r1",
+    });
+
+    const outcome = await writeImport(
+      {
+        ...plan([stored], [relation("r1", RelationEnums.Type.Holonym, "wolf", "animal")], {
+          wolf: { stored, conflicts: [], skipped: emptySkips() },
+        }),
+        storedRelationChanges: {
+          updated: [{ before: cloud, changes: { entityIds: ["canine", "hound", "wolf"] } }],
+          deleted: [],
+        },
+      },
+      server.api
+    );
+
+    expect(outcome).toMatchObject({ status: "rolledBack", storedRelationCount: 1 });
+    expect(server.calls.slice(-2)).toEqual([
+      "update relation c type,entityIds",
+      "create relation g",
+    ]);
+    expect(server.relations.get("c")).toEqual(cloud);
+    expect(server.relations.get("g")).toEqual(group);
   });
 
   it("lists what the rollback could not remove", async () => {

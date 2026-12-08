@@ -46,10 +46,10 @@ export type ImportWriteOutcome =
  * time. On the first failed write everything
  * written so far is undone, so an import lands whole or not at all.
  *
- * Creating a synonym relation makes the server merge every synonym group
- * sharing a member into it and delete those groups, so the groups of existing
- * entities are recorded before each synonym write and restored, ids included,
- * by the rollback.
+ * Creating or changing a synonym relation makes the server merge every
+ * synonym group sharing a member into it and delete those groups, so the
+ * groups of existing entities are recorded before each synonym write and
+ * restored, ids included, by the rollback.
  */
 export const writeImport = async (
   plan: ImportPlan,
@@ -144,6 +144,21 @@ export const writeImport = async (
   // relations of this import the server already deleted by merging them
   const mergedAwayRelationIds = new Set<string>();
   const replacedSynonymGroups: Relation.IRelation[] = [];
+  // groups a changed stored synonym took in; restored once it is changed back,
+  // as next to it they would merge into it again
+  const groupsMergedByUpdates: Relation.IRelation[] = [];
+  const otherSynonymGroups = async (entityIds: string[], ownId: string) => {
+    const groups = (
+      await Promise.all(
+        entityIds.map((entityId) => api.getForwardRelations(entityId, RelationEnums.Type.Synonym))
+      )
+    )
+      .flat()
+      .filter((group) => group.id !== ownId);
+    return unique(groups.map((group) => group.id)).map(
+      (groupId) => groups.find((group) => group.id === groupId)!
+    );
+  };
   let failure: string | null = null;
 
   for (const entity of toCreate) {
@@ -176,7 +191,14 @@ export const writeImport = async (
   if (!failure) {
     for (const { before, changes } of toUpdate) {
       try {
+        const merged =
+          before.type === RelationEnums.Type.Synonym && changes.entityIds
+            ? await otherSynonymGroups(changes.entityIds, before.id)
+            : [];
         await api.updateRelation(before.id, changes);
+        groupsMergedByUpdates.push(
+          ...merged.filter((group) => !groupsMergedByUpdates.some(({ id }) => id === group.id))
+        );
       } catch (error) {
         failure = `Failed at changing ${describeStored(before)}: ${errorMessage(error)}`;
         break;
@@ -206,17 +228,10 @@ export const writeImport = async (
         .join(rule.asymmetrical ? " → " : ", ")})`;
 
       try {
-        let groupsToMerge: Relation.IRelation[] = [];
-        if (relation.type === RelationEnums.Type.Synonym) {
-          const groups = await Promise.all(
-            relation.entityIds.map((entityId) =>
-              api.getForwardRelations(entityId, RelationEnums.Type.Synonym)
-            )
-          );
-          groupsToMerge = unique(groups.flat().map((group) => group.id)).map(
-            (groupId) => groups.flat().find((group) => group.id === groupId)!
-          );
-        }
+        const groupsToMerge =
+          relation.type === RelationEnums.Type.Synonym
+            ? await otherSynonymGroups(relation.entityIds, relation.id)
+            : [];
 
         await api.createRelation(relation);
 
@@ -259,20 +274,23 @@ export const writeImport = async (
     }
   }
 
-  for (const group of replacedSynonymGroups) {
-    const groupLabel = `synonym group ${group.entityIds.map(labelOf).join(", ")} (${group.id})`;
-    // restoring next to a synonym relation of this import that is still there
-    // would merge the group into it again
-    if (leftovers.length) {
-      leftovers.push(`${groupLabel}: not restored`);
-      continue;
+  const restoreGroups = async (groups: Relation.IRelation[]) => {
+    for (const group of groups) {
+      const groupLabel = `synonym group ${group.entityIds.map(labelOf).join(", ")} (${group.id})`;
+      // restoring next to a synonym relation that is still not undone would
+      // merge the group into it again
+      if (leftovers.length) {
+        leftovers.push(`${groupLabel}: not restored`);
+        continue;
+      }
+      try {
+        await api.createRelation({ id: group.id, type: group.type, entityIds: group.entityIds });
+      } catch (error) {
+        leftovers.push(`${groupLabel}: not restored, ${errorMessage(error)}`);
+      }
     }
-    try {
-      await api.createRelation({ id: group.id, type: group.type, entityIds: group.entityIds });
-    } catch (error) {
-      leftovers.push(`${groupLabel}: not restored, ${errorMessage(error)}`);
-    }
-  }
+  };
+  await restoreGroups(replacedSynonymGroups);
 
   // the stored relations come back as they were, before the entities a
   // changed one may point at are deleted
@@ -293,6 +311,7 @@ export const writeImport = async (
       leftovers.push(`${describeStored(before)} (${id}): not changed back, ${errorMessage(error)}`);
     }
   }
+  await restoreGroups(groupsMergedByUpdates);
 
   // the appended metaprops can point at created entities, so the appends are
   // undone before those are deleted

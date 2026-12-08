@@ -603,6 +603,28 @@ describe("undoAppend", () => {
     });
   });
 
+  it("brings back its own synonym folded into the stored cloud, and the cloud as stored", () => {
+    const own = relation("r1", RelationEnums.Type.Synonym, "dog", "puppy");
+    const cloud = relation("s1", RelationEnums.Type.Synonym, "stored-dog", "x");
+    const before: ImportDraft = { ...baseDraft(), relations: [own] };
+    const undo = appendUndoOf(before, "dog", "stored-dog");
+    let draft = replaceEntityId(before, "dog", "stored-dog");
+    draft = {
+      ...draft,
+      appends: {
+        "stored-dog": { stored: existingEntity("stored-dog"), conflicts: [], skipped: {} as never },
+      },
+    };
+    draft = addStoredRelations(draft, [cloud]);
+    expect(draft.relations).toEqual([{ ...cloud, entityIds: ["stored-dog", "x", "puppy"] }]);
+
+    const undone = undoAppend(draft, undo);
+
+    expect(undone.relations).toEqual([own]);
+    expect(undone.storedRelations).toEqual([]);
+    expect(storedRelationChanges(undone)).toEqual({ updated: [], deleted: [] });
+  });
+
   it("brings back no stored relation as one of the import", () => {
     const cloud = relation("s1", RelationEnums.Type.Synonym, "stored-cat", "y");
     const stored = (id: string) => ({
@@ -1026,6 +1048,36 @@ describe("stored relations of an appended draft", () => {
   it("leaves a stored relation with a left-out member as it is stored", () => {
     const draft = toggleLeftOut(deleteDraftRelation(withStored(), "s1"), "dog");
     expect(storedRelationChanges(draft)).toEqual({ updated: [], deleted: [] });
+  });
+
+  it("shows a synonym of the import sharing a member with a stored one as the stored one", () => {
+    const own = relation("r1", RelationEnums.Type.Synonym, "dog", "puppy");
+    const draft = addStoredRelations(
+      { ...baseDraft(), relations: [own], appends: { dog: {} as never } },
+      [syn]
+    );
+
+    expect(draft.relations).toEqual([{ ...syn, entityIds: ["dog", "hound", "puppy"] }]);
+    const json = draftToImportJson(draft) as { relations: object[] }[];
+    expect(json.flatMap((entity) => entity.relations)).toEqual([]);
+    expect(storedRelationChanges(draft)).toEqual({
+      updated: [{ before: syn, changes: { entityIds: ["dog", "hound", "puppy"] } }],
+      deleted: [],
+    });
+  });
+
+  it("folds a synonym of the import into a stored one loaded before it", () => {
+    // the stored synonym came with another append; this one brings its own
+    const draft = withLoadedSince(
+      createDraftRelation(withStored(), relation("r1", RelationEnums.Type.Synonym, "puppy", "dog")),
+      withStored(),
+      withStored()
+    );
+
+    expect(draft.relations.map((item) => [item.id, item.entityIds])).toEqual([
+      ["s1", ["dog", "animal"]],
+      ["s2", ["dog", "hound", "puppy"]],
+    ]);
   });
 
   it("keeps a stored relation unlinked when another appended draft loads it again", () => {

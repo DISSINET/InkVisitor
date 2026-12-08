@@ -14,7 +14,6 @@ interface EntityDetailCloudRelation {
   relation: Relation.IRelation;
   entityId: string;
   entities: Record<string, IEntity>;
-  relations: Relation.IRelation[];
   relationUpdateMutation?: UseMutationResult<
     AxiosResponse<IResponseGeneric>,
     unknown,
@@ -36,23 +35,20 @@ export const EntityDetailCloudRelation: React.FC<EntityDetailCloudRelation> = ({
   relation,
   entityId,
   entities,
-  relations,
   relationUpdateMutation,
   relationDeleteMutation,
   userCanEdit,
 }) => {
   const importMark = useImportMark(relation.id);
   const handleCloudRemove = () => {
-    if (relations[0]?.entityIds?.length > 2) {
-      const newEntityIds = relations[0].entityIds.filter(
-        (eId) => eId !== entityId
-      );
+    if (relation.entityIds.length > 2) {
+      const newEntityIds = relation.entityIds.filter((eId) => eId !== entityId);
       relationUpdateMutation?.mutate({
-        relationId: relations[0].id,
+        relationId: relation.id,
         changes: { entityIds: newEntityIds },
       });
     } else {
-      relationDeleteMutation?.mutate(relations[0].id);
+      relationDeleteMutation?.mutate(relation.id);
     }
   };
 

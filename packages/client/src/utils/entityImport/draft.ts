@@ -210,13 +210,45 @@ export const addStoredRelations = (
     (relation, index) =>
       !known.has(relation.id) && relations.findIndex((other) => other.id === relation.id) === index
   );
-  return added.length
-    ? {
-        ...draft,
-        relations: [...draft.relations, ...added],
-        storedRelations: [...(draft.storedRelations ?? []), ...added],
-      }
-    : draft;
+  return foldSynonymsIntoStored(
+    added.length
+      ? {
+          ...draft,
+          relations: [...draft.relations, ...added],
+          storedRelations: [...(draft.storedRelations ?? []), ...added],
+        }
+      : draft
+  );
+};
+
+/**
+ * Moves the members of each synonym of the import that shares a member with a
+ * stored synonym into the stored one, and drops it. The server keeps one
+ * synonym group per entity and merges such groups on save, so the drafts show
+ * the one group the import writes, as an edit of the stored relation.
+ */
+const foldSynonymsIntoStored = (draft: ImportDraft): ImportDraft => {
+  const isSynonym = (relation: Relation.IRelation) => relation.type === RelationEnums.Type.Synonym;
+  let next = draft;
+  for (const relation of draft.relations.filter(
+    (candidate) => isSynonym(candidate) && !isStoredRelation(draft, candidate.id)
+  )) {
+    const into = next.relations.find(
+      (candidate) =>
+        isSynonym(candidate) &&
+        isStoredRelation(draft, candidate.id) &&
+        candidate.entityIds.some((id) => relation.entityIds.includes(id))
+    );
+    if (into) {
+      next = deleteDraftRelation(
+        updateDraftRelation(next, into.id, {
+          entityIds: unique([...into.entityIds, ...relation.entityIds]),
+        }),
+        relation.id
+      );
+    }
+  }
+  return next;
 };
 
 /**
