@@ -347,6 +347,43 @@ describe("validateImport appending to a stored entity", () => {
     expect(changed.errors.map((error) => error.path)).toEqual(["id"]);
   });
 
+  it("accepts the stored reference with no resource yet that an appended draft carries", async () => {
+    const withEmpty = {
+      ...stored,
+      references: [{ id: "ref1", resource: "", value: "" }],
+    } as unknown as IEntity;
+    const json = (references: object[]) =>
+      JSON.stringify({ id: "augustine", class: "P", labels: ["Augustine"], references });
+    const context = {
+      ...contextWith([withEmpty, storedValue]),
+      appendTargets: { augustine: withEmpty },
+      allowAppend: false,
+    };
+
+    const kept = await validateImport(json([{ resource: "", value: "" }]), context);
+    expect(kept.errors).toEqual([]);
+    // one the draft added itself is still refused
+    const added = await validateImport(
+      json([
+        { resource: "", value: "" },
+        { resource: "", value: "v-354" },
+      ]),
+      context
+    );
+    expect(added.errors.map((error) => error.path)).toEqual(["references[1].resource"]);
+  });
+
+  it("refuses an appended draft whose stored entity was deleted meanwhile", async () => {
+    const { errors, plan } = await validateImport(
+      JSON.stringify({ id: "augustine", class: "P", labels: ["Augustine"] }),
+      { ...contextWith([]), appendTargets: { augustine: stored }, allowAppend: false }
+    );
+    expect(plan).toBeNull();
+    expect(errors).toMatchObject([
+      { path: "id", message: expect.stringContaining("is no longer in the database") },
+    ]);
+  });
+
   it("refuses an appended draft whose class was changed in Detail", async () => {
     const { errors } = await validateImport(
       JSON.stringify({ id: "augustine", class: "C", labels: ["Augustine"] }),

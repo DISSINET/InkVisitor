@@ -181,7 +181,26 @@ export const validateImport = async (
     });
     return false;
   });
-  const errors = [...normalized.errors, ...relationItems.errors];
+  // an appended draft carries the references of its stored entity, and Detail
+  // saves a reference with no resource yet; the import leaves those as stored
+  const keptEmptyResource = (issue: ImportIssue) => {
+    const index = issue.path?.match(/^references\[(\d+)\]\.resource$/)?.[1];
+    const entity = entities.find((item) => item.index === issue.entityIndex)?.entity;
+    const stored = entity && context.appendTargets?.[entity.id];
+    const reference = index !== undefined ? entity?.references[Number(index)] : undefined;
+    return (
+      !!stored &&
+      !!reference &&
+      !reference.resource &&
+      stored.references.some(
+        (candidate) => !candidate.resource && candidate.value === reference.value
+      )
+    );
+  };
+  const errors = [
+    ...normalized.errors.filter((issue) => !keptEmptyResource(issue)),
+    ...relationItems.errors,
+  ];
   notes.push(...relationItems.notes);
 
   const batchIds = unique(entities.map(({ entity }) => entity.id));
@@ -284,6 +303,19 @@ export const validateImport = async (
     } else {
       appends[stored.id] = { stored, conflicts: [], skipped: emptySkips() };
       toMerge.add(stored.id);
+    }
+  }
+  // an appended draft whose stored entity was deleted meanwhile would be
+  // created again under its id
+  for (const [storedId, known] of Object.entries(appendTargets)) {
+    const item = itemById.get(storedId);
+    if (item && !found.some((entity) => entity.id === storedId)) {
+      errors.push({
+        entityIndex: item.index,
+        label: item.entity.labels[0],
+        path: "id",
+        message: `${quote(known.labels[0])} is no longer in the database; leave it out, or go back to JSON`,
+      });
     }
   }
   const appendIds = new Set(Object.keys(appends));
