@@ -57,6 +57,27 @@ describe("validateImport", () => {
     expect(context.source.getEntities).toHaveBeenCalledTimes(1);
   });
 
+  it("counts only the drafts of the input toward the entity limit, not those made in the app", async () => {
+    const context = contextWith([], UserEnums.Role.Editor);
+    // one past the editor's limit of 25
+    const text = JSON.stringify(
+      Array.from({ length: 26 }, (_, index) => ({
+        id: `e${index}`,
+        class: "C",
+        labels: [`e${index}`],
+      }))
+    );
+
+    const over = await validateImport(text, context);
+    expect(over.errors.map((error) => error.message)).toEqual([
+      "The input holds 26 entities; at most 25 can be imported at once",
+    ]);
+
+    const { errors, plan } = await validateImport(text, { ...context, createdIds: ["e25"] });
+    expect(errors).toEqual([]);
+    expect(plan!.entities).toHaveLength(26);
+  });
+
   it("collects errors of every kind without a plan", async () => {
     const context = contextWith([existingEntity("taken", EntityEnums.Class.Concept)], UserEnums.Role.Editor);
     const text = JSON.stringify([

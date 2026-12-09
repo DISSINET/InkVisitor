@@ -1023,6 +1023,23 @@ describe("draftAfterAppend", () => {
 
     expect(draftAfterAppend(previous, plan).relations).toEqual([]);
   });
+
+  it("keeps the record of the drafts made in the app, which the entity limit skips", () => {
+    const previous = addDraftEntity(
+      { entities: [newEntity("dog")], relations: [], existing: {} },
+      newEntity("fresh")
+    );
+    expect(previous.createdIds).toEqual(["fresh"]);
+    const plan: ImportPlan = {
+      entities: previous.entities,
+      relations: [],
+      existingEntities: {},
+      valueCopyIds: [],
+      appends: {},
+    };
+
+    expect(draftAfterAppend(previous, plan).createdIds).toEqual(["fresh"]);
+  });
 });
 
 describe("setAllConflictChoices", () => {

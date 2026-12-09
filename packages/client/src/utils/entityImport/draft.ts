@@ -36,6 +36,9 @@ export interface ImportDraft {
   // drop, they get no tab, show in their slot and are created only while a
   // draft still points at them
   valueCopyIds?: string[];
+  // drafts made in the drafts by a suggester or the create modal; the app's
+  // own checks made them, so only the input counts toward the entity limit
+  createdIds?: string[];
   // drafts whose id is taken: the stored entity with what the import adds;
   // their relations here are only the new ones
   appends?: Record<string, AppendInfo>;
@@ -186,6 +189,7 @@ export const draftAfterAppend = (previous: ImportDraft, plan: ImportPlan): Impor
     ],
     appends: { ...plan.appends, ...Object.fromEntries(keptAppends) },
     storedSynonyms: previous.storedSynonyms,
+    createdIds: previous.createdIds?.filter((id) => ids.has(id)),
     leftOutIds: previous.leftOutIds?.filter((id) => ids.has(id)),
     storedRelations: previous.storedRelations,
   };
@@ -690,6 +694,7 @@ export const undoAppend = (draft: ImportDraft, undo: AppendUndo): ImportDraft =>
       ...(draft.valueCopyIds ?? []),
       ...undo.copyIds.filter((id) => !present.has(id)),
     ],
+    createdIds: draft.createdIds?.filter((id) => !dropped.has(id)),
     leftOutIds: draft.leftOutIds?.map(swapBack).filter((id) => !dropped.has(id)),
   };
 };
@@ -1113,6 +1118,7 @@ export const leftOutDrafts = (draft: ImportDraft): Map<string, string> => {
 export const addDraftEntity = (draft: ImportDraft, entity: IEntity): ImportDraft => ({
   ...draft,
   entities: [...draft.entities, entity],
+  createdIds: [...(draft.createdIds ?? []), entity.id],
 });
 
 /** Leaves the draft out of the import, or brings it back. */

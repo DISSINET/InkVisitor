@@ -50,6 +50,8 @@ export interface ImportValidationContext {
   // Values the drafts made for slots naming a stored Value; they stand in for
   // the stored Value and don't count toward the entity limit
   valueCopyIds?: string[];
+  // drafts made in the app, which don't count toward the entity limit either
+  createdIds?: string[];
   // the stored relations the drafts unlink or edit; the relation checks see
   // the database as Import leaves it
   storedRelationChanges?: StoredRelationChanges;
@@ -136,7 +138,7 @@ export const validateImport = async (
   const parsed = parseImportInput(
     text,
     maxImportEntities(context.role),
-    new Set(context.valueCopyIds)
+    new Set([...(context.valueCopyIds ?? []), ...(context.createdIds ?? [])])
   );
   if (parsed.errors.length) {
     return { errors: parsed.errors, notes: [], plan: null };

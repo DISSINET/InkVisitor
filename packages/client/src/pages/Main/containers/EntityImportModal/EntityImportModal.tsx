@@ -368,6 +368,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         appendTargets: appendTargetsOf(draft),
         fromDrafts: true,
         valueCopyIds: draft.valueCopyIds,
+        createdIds: draft.createdIds,
         storedRelationChanges: storedRelationChanges(replaced),
       });
       if (!plan) {
@@ -521,6 +522,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         appendTargets: appendTargetsOf(draft),
         allowAppend: false,
         valueCopyIds: draft.valueCopyIds,
+        createdIds: draft.createdIds,
         storedRelationChanges: relationChanges,
       });
       setDraftErrors(issuesWithEntityIds(draft, result.errors));
