@@ -12,7 +12,7 @@ import {
   ModalHeader,
 } from "components";
 import { useUserQuery } from "hooks/react-query";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { maxTabCount } from "Theme/constants";
 import { IcoArrow90DegLeft, IcoFileText } from "Theme/icons";
@@ -495,7 +495,10 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
 
   // Import removes the stored relations the drafts unlinked, so it asks first
   const [showRemoveSubmit, setShowRemoveSubmit] = useState(false);
-  const relationChanges = draft ? storedRelationChanges(draft) : { updated: [], deleted: [] };
+  const relationChanges = useMemo(
+    () => (draft ? storedRelationChanges(draft) : { updated: [], deleted: [] }),
+    [draft],
+  );
   const handleCreate = () => {
     if (relationChanges.deleted.length) {
       setShowRemoveSubmit(true);
@@ -598,8 +601,13 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     }
   };
 
-  const leftOut = draft ? leftOutDrafts(draft) : new Map<string, string>();
-  const included = draft ? tabEntities(draft).filter((entity) => !leftOut.has(entity.id)) : [];
+  const included = useMemo(() => {
+    if (!draft) {
+      return [];
+    }
+    const leftOut = leftOutDrafts(draft);
+    return tabEntities(draft).filter((entity) => !leftOut.has(entity.id));
+  }, [draft]);
   const draftCount = included.length;
   // Values never open in Detail, and Detail holds at most maxTabCount tabs
   const detailOpenMax = Math.min(

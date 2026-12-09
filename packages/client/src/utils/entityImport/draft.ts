@@ -1132,6 +1132,17 @@ export const toggleLeftOut = (draft: ImportDraft, entityId: string): ImportDraft
   };
 };
 
+// the ids of the drafts, once per draft; a draft is never changed in place
+const draftIdCache = new WeakMap<ImportDraft, Set<string>>();
+const draftIdsOf = (draft: ImportDraft): Set<string> => {
+  let ids = draftIdCache.get(draft);
+  if (!ids) {
+    ids = new Set(draft.entities.map((entity) => entity.id));
+    draftIdCache.set(draft, ids);
+  }
+  return ids;
+};
+
 /** The draft entity a relation is written under in the import JSON. */
 const relationOwner = (
   draft: ImportDraft,
@@ -1140,9 +1151,7 @@ const relationOwner = (
 ): string | undefined =>
   isAsymmetrical(relation.type)
     ? relation.entityIds[0]
-    : relation.entityIds.find(
-        (id) => !leftOut.has(id) && draft.entities.some((entity) => entity.id === id)
-      );
+    : relation.entityIds.find((id) => !leftOut.has(id) && draftIdsOf(draft).has(id));
 
 // a left-out new draft is never created; a left-out appended draft keeps the
 // id of its stored entity, which stays in the database
@@ -1250,12 +1259,16 @@ export const issuesWithEntityIds = (draft: ImportDraft, issues: ImportIssue[]): 
  */
 export const draftToImportJson = (draft: ImportDraft): object[] => {
   const leftOut = leftOutDrafts(draft);
-  const relations = importJsonRelations(draft, leftOut);
+  const relationsByOwner = new Map<string, Relation.IRelation[]>();
+  for (const relation of importJsonRelations(draft, leftOut)) {
+    const owner = relationOwner(draft, relation, leftOut);
+    if (owner) {
+      relationsByOwner.set(owner, [...(relationsByOwner.get(owner) ?? []), relation]);
+    }
+  }
   return importJsonEntities(draft).map((entity) => ({
     ...buildEntityJson(entity, undefined),
-    relations: relations
-      .filter((relation) => relationOwner(draft, relation, leftOut) === entity.id)
-      .map((relation) => ({
+    relations: (relationsByOwner.get(entity.id) ?? []).map((relation) => ({
         type: relation.type,
         entityIds: relation.entityIds,
         ...(relation.type === RelationEnums.Type.Identification

@@ -147,7 +147,10 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
     [writes, draftEntityIds, onDraftChange, draft, selectedId, tabs]
   );
 
-  const detail = selectedId ? buildDraftDetail(draft, selectedId, right) : undefined;
+  const detail = useMemo(
+    () => (selectedId ? buildDraftDetail(draft, selectedId, right) : undefined),
+    [draft, selectedId, right]
+  );
   const selected = tabs.find((entity) => entity.id === selectedId);
 
   // A new draft is searched by its labels for an entity already in the
