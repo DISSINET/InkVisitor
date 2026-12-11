@@ -11,7 +11,7 @@ import {
   sameEntityBy,
 } from "./appendMerge";
 import { unlinkEntity } from "./draft";
-import { className, quote, setAtPath, staleMessage, unique } from "./helpers";
+import { className, isPlainObject, quote, setAtPath, staleMessage, unique } from "./helpers";
 import { normalizeEntities } from "./normalizeEntities";
 import { parseImportInput } from "./parse";
 import {
@@ -406,7 +406,12 @@ export const validateImport = async (
     }
     if (toMerge.has(item.entity.id)) {
       const raw = parsed.items[item.index - 1] as Record<string, unknown>;
-      const given = context.fromDrafts ? {} : { language: raw.language !== undefined };
+      const given = context.fromDrafts
+        ? {}
+        : {
+            language: raw.language !== undefined,
+            logicalType: isPlainObject(raw.data) && raw.data.logicalType !== undefined,
+          };
       const result = mergeIntoStored(stored, item.entity, same, given);
       merged.set(item.entity.id, result.entity);
       appends[item.entity.id].conflicts = result.conflicts;

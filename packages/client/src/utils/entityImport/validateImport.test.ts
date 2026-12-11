@@ -327,6 +327,32 @@ describe("validateImport appending to a stored entity", () => {
     expect(await validate(["Monica"], true)).toBe(false);
   });
 
+  it("keeps the stored logical type unless the input sets one", async () => {
+    const context = contextWith([
+      { ...stored, data: { logicalType: EntityEnums.LogicalType.Indefinite } },
+    ]);
+    const append = async (data: object | undefined, fromDrafts = false) => {
+      const { plan } = await validateImport(
+        JSON.stringify({ id: "augustine", class: "P", labels: ["Augustine"], data }),
+        { ...context, fromDrafts }
+      );
+      return {
+        logicalType: plan!.entities[0].data.logicalType,
+        conflicts: plan!.appends.augustine.conflicts.map((conflict) => conflict.path),
+      };
+    };
+    const kept = { logicalType: EntityEnums.LogicalType.Indefinite, conflicts: [] };
+
+    // a left-out logical type starts as definite
+    expect(await append(undefined)).toEqual(kept);
+    // the drafts write every logical type, set or not
+    expect(await append({ logicalType: EntityEnums.LogicalType.Definite }, true)).toEqual(kept);
+    expect(await append({ logicalType: EntityEnums.LogicalType.Hypothetical })).toEqual({
+      ...kept,
+      conflicts: ["data.logicalType"],
+    });
+  });
+
   it("refuses to append to an entity of another class", async () => {
     const context = contextWith([stored]);
     const { errors } = await validateImport(

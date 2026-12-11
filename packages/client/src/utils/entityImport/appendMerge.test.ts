@@ -246,7 +246,8 @@ describe("applyConflictChoice", () => {
       data: { url: "https://example.org", logicalType: ["2"], partValueLabel: "page" },
     });
 
-    const { entity, conflicts } = mergeIntoStored(stored, imported, sameEntityBy(() => undefined), {});
+    const same = sameEntityBy(() => undefined);
+    const { entity, conflicts } = mergeIntoStored(stored, imported, same, { logicalType: true });
 
     // nothing is merged into the stored values
     expect(entity.data).toEqual(stored.data);

@@ -76,10 +76,12 @@ const SCALAR_FIELDS = ["detail", "language", "legacyId"] as const;
 
 /**
  * The fields the input set itself. A language it leaves out is filled with
- * the user's language, which must not compete with the stored value.
+ * the user's language and a logical type with definite; neither must compete
+ * with the stored value.
  */
 export interface GivenFields {
   language?: boolean;
+  logicalType?: boolean;
 }
 export const SKIPPED_DATA_KEYS = ["parent", "validations", "documentId"];
 
@@ -403,7 +405,11 @@ export const mergeIntoStored = (
     );
   }
 
-  entity.data = mergeData(stored.data ?? {}, imported.data ?? {}, "data", skipped, conflicts);
+  const data: Record<string, unknown> = { ...imported.data };
+  if (!given.logicalType) {
+    delete data.logicalType;
+  }
+  entity.data = mergeData(stored.data ?? {}, data, "data", skipped, conflicts);
   entity.props = mergeProps(stored.props, imported.props, same, skipped);
   entity.references = mergeReferences(stored.references, imported.references, same, skipped);
 
