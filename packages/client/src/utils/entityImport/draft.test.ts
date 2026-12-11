@@ -229,6 +229,41 @@ describe("createDraftWrites", () => {
     ]);
   });
 
+  it("shows a type's stored relations by order and the import's after them, as Import writes them", async () => {
+    const stored = [2, 0, 1].map((order) => ({
+      ...relation(`s${order}`, RelationEnums.Type.Superclass, "dog", `class${order}`),
+      order,
+    }));
+    const { writes, draft } = writesOn(
+      addStoredRelations(
+        {
+          ...createDraftRelation(
+            baseDraft(),
+            relation("r4", RelationEnums.Type.Superclass, "dog", "pet")
+          ),
+          appends: { dog: {} as never },
+        },
+        stored
+      )
+    );
+    const shown = () =>
+      buildDraftDetail(draft(), "dog", UserEnums.RoleMode.Write)!.relations.SCL!.connections;
+    expect(shown().map((item) => item.id)).toEqual(["s0", "s1", "s2", "r1", "r4"]);
+
+    // the server puts each new relation last, so one dropped above the stored
+    // ones keeps only its place among the import's
+    await writes.moveRelation(shown(), "r4", 0);
+
+    expect(shown().map((item) => item.id)).toEqual(["s0", "s1", "s2", "r4", "r1"]);
+    const json = draftToImportJson(draft()) as { id: string; relations: Relation.IRelation[] }[];
+    const created = json.find((entity) => entity.id === "dog")!.relations;
+    expect(
+      created
+        .filter((item) => item.type === RelationEnums.Type.Superclass)
+        .map((item) => item.entityIds[1])
+    ).toEqual(["pet", "animal"]);
+  });
+
   it("puts a stored relation dragged between two of the same order right after them", async () => {
     // stored siblings can share an order: the server keeps orders apart only
     // among the relations of entityIds[0]
@@ -1149,6 +1184,30 @@ describe("stored relations of an appended draft", () => {
     expect(storedRelationChanges(draft)).toEqual({
       updated: [{ before: syn, changes: { entityIds: ["dog", "hound", "puppy"] } }],
       deleted: [],
+    });
+  });
+
+  it("drops only a left-out new member from a stored synonym the import's one joined", () => {
+    const own = relation("r1", RelationEnums.Type.Synonym, "dog", "puppy", "pup");
+    const draft = addStoredRelations(
+      {
+        ...baseDraft(),
+        entities: [...baseDraft().entities, newEntity("pup")],
+        relations: [own],
+        appends: { dog: {} as never },
+      },
+      [syn]
+    );
+
+    expect(storedRelationChanges(toggleLeftOut(draft, "puppy"))).toEqual({
+      updated: [{ before: syn, changes: { entityIds: ["dog", "hound", "pup"] } }],
+      deleted: [],
+    });
+    // a synonym left with fewer than two members goes, as it does in Detail
+    const withoutHound = updateDraftRelation(draft, "s2", { entityIds: ["dog", "puppy"] });
+    expect(storedRelationChanges(toggleLeftOut(withoutHound, "puppy"))).toEqual({
+      updated: [],
+      deleted: [syn],
     });
   });
 

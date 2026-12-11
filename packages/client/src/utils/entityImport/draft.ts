@@ -318,9 +318,11 @@ export const withRevertedAppends = (draft: ImportDraft, current: IEntity[]): Imp
 };
 
 /**
- * The stored relations the drafts unlinked or edited. A relation with a
- * left-out member is left as it is stored: a left-out appended draft keeps
- * its stored state, and a left-out new draft can't be linked to.
+ * The stored relations the drafts unlinked or edited. A synonym cloud loses
+ * its left-out new members, as a cloud of the import does, and goes when
+ * fewer than two are left. Any other relation with a left-out member is left
+ * as it is stored: a left-out appended draft keeps its stored state, and a
+ * left-out new draft can't be linked to.
  */
 export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges => {
   const leftOut = leftOutDrafts(draft);
@@ -329,7 +331,11 @@ export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges
   const current = new Map(draft.relations.map((relation) => [relation.id, relation]));
   const changes: StoredRelationChanges = { deleted: [], updated: [] };
   for (const before of draft.storedRelations ?? []) {
-    const after = current.get(before.id);
+    let after = current.get(before.id);
+    if (after && Relation.RelationRules[after.type]?.cloudType) {
+      const kept = after.entityIds.filter((id) => !isRemoved(draft, leftOut, id));
+      after = kept.length < 2 ? undefined : { ...after, entityIds: kept };
+    }
     if (touchesLeftOut(before) || (after && touchesLeftOut(after))) {
       continue;
     }
@@ -808,9 +814,10 @@ export const updateDraftRelation = (
 });
 
 /**
- * Puts the given relations in the given order. A draft keeps no order values:
- * relations are shown and created in list order, and the server appends each
- * new relation last, so the list order is the order they end up with.
+ * Puts the given relations in the given order. A relation of the import has
+ * no order value: the import creates them in list order and the server puts
+ * each new one last, so Detail shows them after the stored ones in list
+ * order, see buildDraftDetail.
  */
 export const reorderDraftRelations = (draft: ImportDraft, orderedIds: string[]): ImportDraft => {
   const byId = new Map(draft.relations.map((relation) => [relation.id, relation]));
@@ -1031,17 +1038,29 @@ export const buildDraftDetail = (
     return undefined;
   }
 
+  const storedIds = new Set((draft.storedRelations ?? []).map((relation) => relation.id));
+  const orderOf = (relation: Relation.IRelation) => relation.order ?? EntityEnums.Order.Last;
+  // as the server holds them after the import: the stored ones by order, as
+  // stored Detail sorts them, then the import's, each created last in list order
+  const inServerOrder = (list: Relation.IRelation[]) => [
+    ...list
+      .filter((relation) => storedIds.has(relation.id))
+      .sort((a, b) => orderOf(a) - orderOf(b)),
+    ...list.filter((relation) => !storedIds.has(relation.id)),
+  ];
+
   const relations = {} as Relation.IUsedRelations;
   for (const type of RelationEnums.AllTypes) {
     const ofType = draft.relations.filter((relation) => relation.type === type);
+    const own = ofType.filter((relation) =>
+      isAsymmetrical(type)
+        ? relation.entityIds[0] === entityId
+        : relation.entityIds.includes(entityId)
+    );
     (relations as Record<string, Relation.IDetailType<Relation.IRelation>>)[type] = {
-      connections: ofType
-        .filter((relation) =>
-          isAsymmetrical(type)
-            ? relation.entityIds[0] === entityId
-            : relation.entityIds.includes(entityId)
-        )
-        .map((relation) => ({ ...relation, entityIds: shownEntityIds(draft, relation) })),
+      connections: (Relation.RelationRules[type]?.order ? inServerOrder(own) : own).map(
+        (relation) => ({ ...relation, entityIds: shownEntityIds(draft, relation) })
+      ),
       iConnections: isAsymmetrical(type)
         ? ofType.filter((relation) => relation.entityIds.slice(1).includes(entityId))
         : [],
