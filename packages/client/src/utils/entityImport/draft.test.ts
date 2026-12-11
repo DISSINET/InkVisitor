@@ -229,6 +229,28 @@ describe("createDraftWrites", () => {
     ]);
   });
 
+  it("puts a stored relation dragged between two of the same order right after them", async () => {
+    // stored siblings can share an order: the server keeps orders apart only
+    // among the relations of entityIds[0]
+    const movedOrder = async (orders: number[]) => {
+      const stored = orders.map((order, index) => ({
+        ...relation(`s${index}`, RelationEnums.Type.Related, "dog", `other${index}`),
+        order,
+      }));
+      const { writes, draft } = writesOn(
+        addStoredRelations({ ...baseDraft(), relations: [], appends: { dog: {} as never } }, stored)
+      );
+      const moved = `s${orders.length - 1}`;
+      await writes.moveRelation(draft().relations, moved, 1);
+      return draft().relations.find((item) => item.id === moved)!.order;
+    };
+
+    // halfway to the next higher order, as the server places a taken one
+    expect(await movedOrder([0, 0, 1, 3])).toBe(0.5);
+    // or the next whole number when no sibling holds a higher one
+    expect(await movedOrder([0, 0, 5])).toBe(1);
+  });
+
   it("joins a synonym group: the draft's own one, or a new one", async () => {
     const { writes, draft } = writesOn(baseDraft());
     const [dog, puppy] = draft().entities;

@@ -827,11 +827,11 @@ export const reorderDraftRelations = (draft: ImportDraft, orderedIds: string[]):
 
 /**
  * The order value that puts a moved stored relation between its stored
- * neighbours in `orderedIds`. The server keeps an order value no sibling
- * holds and puts a taken one after its holder, and the import writes the
- * moved relations one by one, so the value avoids what any sibling holds as
- * stored and as moved. Undefined for a relation of the import, or one with no
- * order value.
+ * neighbours in `orderedIds`, or right after them when both hold the same
+ * value. The server keeps an order value no sibling holds and puts a taken
+ * one after its holder, and the import writes the moved relations one by
+ * one, so the value avoids what any sibling holds as stored and as moved.
+ * Undefined for a relation of the import, or one with no order value.
  */
 const storedOrderAt = (
   draft: ImportDraft,
@@ -861,6 +861,14 @@ const storedOrderAt = (
         draft.storedRelations?.find((relation) => relation.id === id)?.order,
       ])
   );
+  if (before !== undefined && before === after) {
+    // the server's place for a taken order: halfway to the next higher one,
+    // or the next whole number
+    const higher = [...taken].filter(
+      (value): value is number => typeof value === "number" && value > before
+    );
+    return higher.length ? (before + Math.min(...higher)) / 2 : Math.floor(before) + 1;
+  }
   let order =
     before === undefined ? bound - 1 : after === undefined ? bound + 1 : (before + after) / 2;
   while (taken.has(order)) {
