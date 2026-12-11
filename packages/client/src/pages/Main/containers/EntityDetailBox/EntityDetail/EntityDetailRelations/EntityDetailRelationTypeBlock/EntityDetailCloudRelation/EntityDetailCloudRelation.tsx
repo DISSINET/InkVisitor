@@ -1,6 +1,7 @@
 import { IEntity, IResponseGeneric, Relation } from "@inkvisitor/shared/types";
 import { AxiosResponse } from "axios";
 import { Cloud } from "components";
+import { useImportMark } from "hooks";
 import { CopyUuidsButton, EntityTag } from "components/advanced";
 import React, { useMemo } from "react";
 import { UseMutationResult } from "@tanstack/react-query";
@@ -13,7 +14,6 @@ interface EntityDetailCloudRelation {
   relation: Relation.IRelation;
   entityId: string;
   entities: Record<string, IEntity>;
-  relations: Relation.IRelation[];
   relationUpdateMutation?: UseMutationResult<
     AxiosResponse<IResponseGeneric>,
     unknown,
@@ -35,22 +35,20 @@ export const EntityDetailCloudRelation: React.FC<EntityDetailCloudRelation> = ({
   relation,
   entityId,
   entities,
-  relations,
   relationUpdateMutation,
   relationDeleteMutation,
   userCanEdit,
 }) => {
+  const importMark = useImportMark(relation.id);
   const handleCloudRemove = () => {
-    if (relations[0]?.entityIds?.length > 2) {
-      const newEntityIds = relations[0].entityIds.filter(
-        (eId) => eId !== entityId
-      );
+    if (relation.entityIds.length > 2) {
+      const newEntityIds = relation.entityIds.filter((eId) => eId !== entityId);
       relationUpdateMutation?.mutate({
-        relationId: relations[0].id,
+        relationId: relation.id,
         changes: { entityIds: newEntityIds },
       });
     } else {
-      relationDeleteMutation?.mutate(relations[0].id);
+      relationDeleteMutation?.mutate(relation.id);
     }
   };
 
@@ -69,7 +67,7 @@ export const EntityDetailCloudRelation: React.FC<EntityDetailCloudRelation> = ({
           disabled={!userCanEdit}
           topRightSlot={<CopyUuidsButton uuids={relation.entityIds} />}
         >
-          <StyledRelation>
+          <StyledRelation $importMark={importMark}>
             {relation.entityIds.map((relationEntityId, key) => {
               const relationEntity = entities[relationEntityId];
 

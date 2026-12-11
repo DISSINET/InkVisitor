@@ -220,7 +220,6 @@ export const EntityDetailRelationTypeBlock: React.FC<
                 key={key}
                 relation={relation}
                 entityId={entity.id}
-                relations={selectedRelations}
                 entities={entities}
                 relationUpdateMutation={relationUpdateMutation}
                 relationDeleteMutation={relationDeleteMutation}
