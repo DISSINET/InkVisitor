@@ -420,6 +420,35 @@ describe("validateImport appending to a stored entity", () => {
     expect(added.errors.map((error) => error.path)).toEqual(["references[1].resource"]);
   });
 
+  it("accepts an appended root territory, which has no parent", async () => {
+    const root = {
+      ...existingEntity("T0", EntityEnums.Class.Territory),
+      labels: ["root"],
+      detail: "",
+      language: EntityEnums.Language.English,
+      notes: [],
+      references: [],
+      props: [],
+      updatedAt: "t1",
+      data: { parent: false, protocol: {} },
+    } as unknown as IEntity;
+    const json = JSON.stringify({ id: "T0", class: "T", labels: ["root"], detail: "new" });
+
+    const { errors, plan } = await validateImport(json, {
+      ...contextWith([root]),
+      appendTargets: { T0: root },
+      allowAppend: false,
+    });
+    expect(errors).toEqual([]);
+    expect(plan!.appends.T0.stored).toBe(root);
+    // a new territory still needs one
+    const fresh = await validateImport(
+      JSON.stringify({ id: "T1", class: "T", labels: ["new"] }),
+      contextWith([root])
+    );
+    expect(fresh.errors.map((error) => error.path)).toEqual(["data.parent"]);
+  });
+
   it("refuses an appended draft whose stored entity was deleted meanwhile", async () => {
     const { errors, plan } = await validateImport(
       JSON.stringify({ id: "augustine", class: "P", labels: ["Augustine"] }),

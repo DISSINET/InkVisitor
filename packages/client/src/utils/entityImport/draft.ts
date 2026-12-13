@@ -298,10 +298,25 @@ export const withLoadedSince = (
  * changed. One that holds anything else than the drafts loaded stays stale.
  */
 export const withRevertedAppends = (draft: ImportDraft, current: IEntity[]): ImportDraft => {
-  const withoutTime = (entity: IEntity) => ({ ...entity, updatedAt: undefined });
+  // the rollback sets a data key the append filled back to null, which can
+  // leave an object of nulls where the loaded entity had no key at all
+  const withoutEmpty = (value: unknown): unknown => {
+    if (!isPlainObject(value)) {
+      return value;
+    }
+    const kept = Object.entries(value)
+      .map(([key, item]): [string, unknown] => [key, withoutEmpty(item)])
+      .filter(([, item]) => item !== null && !(isPlainObject(item) && !Object.keys(item).length));
+    return Object.fromEntries(kept);
+  };
+  const comparable = (entity: IEntity) => ({
+    ...entity,
+    data: withoutEmpty(entity.data),
+    updatedAt: undefined,
+  });
   const reverted = current.filter((entity) => {
     const append = draft.appends?.[entity.id];
-    return append && sameJson(withoutTime(append.stored), withoutTime(entity));
+    return append && sameJson(comparable(append.stored), comparable(entity));
   });
   return reverted.length
     ? {

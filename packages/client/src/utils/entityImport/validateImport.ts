@@ -199,8 +199,18 @@ export const validateImport = async (
       )
     );
   };
+  // the root territory has no parent, and an append keeps the stored parent
+  const keptNoParent = (issue: ImportIssue) => {
+    const entity = entities.find((item) => item.index === issue.entityIndex)?.entity;
+    const stored = entity && context.appendTargets?.[entity.id];
+    return (
+      issue.path === "data.parent" &&
+      stored?.class === EntityEnums.Class.Territory &&
+      !(stored as ITerritory).data.parent
+    );
+  };
   const errors = [
-    ...normalized.errors.filter((issue) => !keptEmptyResource(issue)),
+    ...normalized.errors.filter((issue) => !keptEmptyResource(issue) && !keptNoParent(issue)),
     ...relationItems.errors,
   ];
   notes.push(...relationItems.notes);

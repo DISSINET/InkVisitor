@@ -1,6 +1,6 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import { IEntity, IProp } from "@inkvisitor/shared/types";
-import { CMetaProp, CReference } from "constructors";
+import { CEmptyProtocol, CMetaProp, CReference } from "constructors";
 import {
   appendChanges,
   applyConflictChoice,
@@ -122,6 +122,19 @@ describe("mergeIntoStored", () => {
     expect(conflicts).toEqual([]);
     // language: both Latin
     expect(describeSkips(skipped)).toBe("1 label, 1 note, 1 field, 1 metaprop, 1 reference");
+  });
+
+  it("adds no empty protocol to a territory stored without one", () => {
+    const territory = (data: object) => concept({ class: EntityEnums.Class.Territory, data });
+    const stored = territory({ parent: { territoryId: "T0", order: 1 } });
+    const imported = territory({
+      parent: { territoryId: "T0", order: EntityEnums.Order.Last },
+      protocol: CEmptyProtocol(),
+    });
+
+    const { entity } = mergeIntoStored(stored, imported, same, {});
+    expect(entity.data).toEqual(stored.data);
+    expect(appendChanges(stored, entity)).toEqual({});
   });
 
   it("adds a subproperty to a stored property", () => {

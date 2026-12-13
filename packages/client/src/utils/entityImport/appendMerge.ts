@@ -329,13 +329,18 @@ const mergeData = (
       continue;
     }
     if (isPlainObject(value)) {
-      merged[key] = mergeData(
+      const nested = mergeData(
         isPlainObject(current) ? current : {},
         value,
         keyPath,
         skips,
         conflicts
       );
+      // an object of empty values, such as a territory's default protocol,
+      // adds nothing where the stored entity has none
+      if (isPlainObject(current) || Object.keys(nested).length) {
+        merged[key] = nested;
+      }
     } else if (Array.isArray(value)) {
       const list = Array.isArray(current) ? current : [];
       const missing = value.filter((item) => !list.includes(item));

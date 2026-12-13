@@ -994,6 +994,23 @@ describe("withRevertedAppends", () => {
     expect(String(refreshed.appends!.wolf.stored.updatedAt)).toBe("t2");
     expect(String(refreshed.appends!.fox.stored.updatedAt)).toBe("t1");
   });
+
+  it("takes an entity whose rollback set an added data key back to null as put back", () => {
+    const stored = {
+      ...existingEntity("council"),
+      data: {},
+      updatedAt: "t1",
+    } as unknown as IEntity;
+    const draft: ImportDraft = {
+      ...baseDraft(),
+      appends: { council: { stored, conflicts: [], skipped: {} as never } },
+    };
+
+    const refreshed = withRevertedAppends(draft, [
+      { ...stored, data: { protocol: { project: null } }, updatedAt: "t2" } as unknown as IEntity,
+    ]);
+    expect(String(refreshed.appends!.council.stored.updatedAt)).toBe("t2");
+  });
 });
 
 describe("withLoadedSince", () => {
