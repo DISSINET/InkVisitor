@@ -124,7 +124,9 @@ export const replaceEntityId = (draft: ImportDraft, fromId: string, toId: string
  * copies of stored Values come back as Values of the input and keep being
  * copies; the drafts appended before keep their settled conflicts. The
  * validation skips the left-out drafts, so they come back from `previous` as
- * they were, with their relations and the Value copies they use.
+ * they were, with their relations and the Values they use. The validation
+ * drops a Value only a left-out draft still uses, such as one of a metaprop
+ * the append found stored.
  */
 export const draftAfterAppend = (previous: ImportDraft, plan: ImportPlan): ImportDraft => {
   const leftOut = leftOutDrafts(previous);
@@ -141,11 +143,13 @@ export const draftAfterAppend = (previous: ImportDraft, plan: ImportPlan): Impor
       }))
     ).map((ref) => ref.id)
   );
-  const leftOutCopies = previous.entities.filter(
+  const leftOutValues = previous.entities.filter(
     (entity) =>
-      !planIds.has(entity.id) && isValueCopy(previous, entity.id) && leftOutRefs.has(entity.id)
+      !planIds.has(entity.id) &&
+      entity.class === EntityEnums.Class.Value &&
+      leftOutRefs.has(entity.id)
   );
-  const kept = [...leftOutEntities, ...leftOutCopies];
+  const kept = [...leftOutEntities, ...leftOutValues];
   const ids = new Set([...planIds, ...kept.map((entity) => entity.id)]);
 
   // a relation the validation got changed or not at all, see sentRelation,

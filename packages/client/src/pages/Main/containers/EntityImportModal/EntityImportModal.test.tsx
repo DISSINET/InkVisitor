@@ -78,7 +78,7 @@ const pasteAndValidate = async (input: unknown) => {
     setValue.call(textarea, JSON.stringify(input));
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await clickValidating("Validate");
+  await clickValidating("Review");
 };
 
 describe("EntityImportModal", () => {
@@ -116,7 +116,7 @@ describe("EntityImportModal", () => {
   });
 
   it("creates nothing when closed while Create still checks the drafts", async () => {
-    // Validate: the input ids are free
+    // Review: the input ids are free
     entitiesGet.mockResolvedValueOnce({ data: [] });
     await pasteAndValidate({ class: "C", labels: ["TEST dog"] });
     expect(buttonNamed("Import 1 entity")).toBeDefined();

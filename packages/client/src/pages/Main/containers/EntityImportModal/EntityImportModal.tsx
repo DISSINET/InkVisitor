@@ -125,11 +125,11 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   const [openInDetail, setOpenInDetail] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [inputErrors, setInputErrors] = useState<ImportIssue[]>([]);
-  // the text Validate last refused; Validate stays off until it is changed
+  // the text Review last refused; Review stays off until it is changed
   const [refusedText, setRefusedText] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<ImportDraft | null>(null);
-  // the drafts as Validate opened them, to tell whether they were edited
+  // the drafts as Review opened them, to tell whether they were edited
   const validatedSnapshot = useRef("");
   const [draftErrors, setDraftErrors] = useState<ImportIssue[]>([]);
   // an append checks the appended entities but not their stored relations, so
@@ -161,7 +161,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   // Closing the modal while Import still checks the drafts cancels the
   // import: the check runs on, but nothing is written once it is done.
   const isClosedRef = useRef(false);
-  // drafts changed since Validate are lost on close, so the user is asked first
+  // drafts changed since Review are lost on close, so the user is asked first
   const [showCloseSubmit, setShowCloseSubmit] = useState(false);
   // asking cancels the import as closing does, so no write starts behind the
   // question, which says nothing has been imported
@@ -303,7 +303,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         setStep("drafts");
       }
     } catch (error) {
-      setInputErrors([{ message: `Validation could not finish: ${errorMessage(error)}` }]);
+      setInputErrors([{ message: `Review could not finish: ${errorMessage(error)}` }]);
     } finally {
       setIsValidating(false);
     }
@@ -722,7 +722,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
             <ButtonGroup>
               <CancelButton onClick={handleClose} />
               <Button
-                label="Validate"
+                label="Review"
                 color="info"
                 disabled={!canValidate}
                 onClick={handleValidate}

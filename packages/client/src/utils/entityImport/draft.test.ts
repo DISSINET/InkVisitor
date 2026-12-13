@@ -1058,6 +1058,53 @@ describe("draftAfterAppend", () => {
     ]);
   });
 
+  it("keeps a Value of the input that only a left-out draft uses after the append", async () => {
+    const storedEntity = (id: string, extra: Record<string, unknown> = {}) =>
+      ({
+        ...newEntity(id, extra),
+        status: EntityEnums.Status.Approved,
+        updatedAt: "t1",
+      }) as unknown as IEntity;
+    // the stored entity already holds the metaprop, with its own Value "red"
+    const stored = [
+      storedEntity("stored-dog", { props: [{ type: "color", value: "v0" }] }),
+      storedEntity("v0", { class: "V", labels: ["red"] }),
+      existingEntity("color"),
+    ];
+    const context = {
+      role: UserEnums.Role.Admin,
+      defaultLanguage: EntityEnums.Language.English,
+      source: {
+        getEntities: async (ids: string[]) => stored.filter((entity) => ids.includes(entity.id)),
+        getForwardRelations: async () => [],
+      },
+      fromDrafts: true,
+    };
+    const draft: ImportDraft = {
+      entities: [
+        newEntity("dog", { props: [{ type: "color", value: "v1" }] }),
+        newEntity("kennel", { props: [{ type: "color", value: "v1" }] }),
+        newEntity("v1", { class: "V", labels: ["red"] }),
+      ],
+      relations: [],
+      existing: { color: existingEntity("color") },
+      leftOutIds: ["kennel"],
+    };
+    const replaced = replaceEntityId(draft, "dog", "stored-dog");
+    const { plan } = await validateImport(JSON.stringify(draftToImportJson(replaced)), context);
+    expect(plan!.entities.map((entity) => entity.id)).toEqual(["stored-dog"]);
+
+    const next = draftAfterAppend(replaced, plan!);
+    expect(next.entities.map((entity) => entity.id).sort()).toEqual(["kennel", "stored-dog", "v1"]);
+    // the Value leaves with the draft that uses it and comes back with it
+    expect(leftOutDrafts(next).get("v1")).toBe("kennel");
+    const { errors } = await validateImport(
+      JSON.stringify(draftToImportJson(toggleLeftOut(next, "kennel"))),
+      context
+    );
+    expect(errors).toEqual([]);
+  });
+
   it("takes a synonym cloud as the validation left it", () => {
     const cloud = {
       id: "c1",
