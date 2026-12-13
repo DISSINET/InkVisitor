@@ -319,24 +319,31 @@ export const withRevertedAppends = (draft: ImportDraft, current: IEntity[]): Imp
 
 /**
  * The stored relations the drafts unlinked or edited. A synonym cloud loses
- * its left-out new members, as a cloud of the import does, and goes when
- * fewer than two are left. Any other relation with a left-out member is left
- * as it is stored: a left-out appended draft keeps its stored state, and a
- * left-out new draft can't be linked to.
+ * its left-out new members and keeps its left-out appended ones, as a cloud of
+ * the import does, and goes when fewer than two are left. It stays as it is
+ * stored when the drafts add or remove a left-out appended member. Any other
+ * relation with a left-out member is left as it is stored: a left-out appended
+ * draft keeps its stored state, and a left-out new draft can't be linked to.
  */
 export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges => {
   const leftOut = leftOutDrafts(draft);
   const touchesLeftOut = (relation: Relation.IRelation) =>
     relation.entityIds.some((id) => leftOut.has(id));
+  const holds = (relation: Relation.IRelation | undefined, id: string) =>
+    relation?.entityIds.includes(id) ?? false;
   const current = new Map(draft.relations.map((relation) => [relation.id, relation]));
   const changes: StoredRelationChanges = { deleted: [], updated: [] };
   for (const before of draft.storedRelations ?? []) {
     let after = current.get(before.id);
-    if (after && Relation.RelationRules[after.type]?.cloudType) {
+    const cloud = Relation.RelationRules[(after ?? before).type]?.cloudType;
+    if (after && cloud) {
       const kept = after.entityIds.filter((id) => !isRemoved(draft, leftOut, id));
       after = kept.length < 2 ? undefined : { ...after, entityIds: kept };
     }
-    if (touchesLeftOut(before) || (after && touchesLeftOut(after))) {
+    const skipped = cloud
+      ? [...leftOut.keys()].some((id) => holds(before, id) !== holds(after, id))
+      : touchesLeftOut(before) || (after && touchesLeftOut(after));
+    if (skipped) {
       continue;
     }
     if (!after) {

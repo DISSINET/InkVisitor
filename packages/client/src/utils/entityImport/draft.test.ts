@@ -1211,6 +1211,30 @@ describe("stored relations of an appended draft", () => {
     });
   });
 
+  it("keeps a left-out appended member in a stored synonym the import's one joined", () => {
+    const own = relation("r1", RelationEnums.Type.Synonym, "dog", "puppy", "pup");
+    const draft = addStoredRelations(
+      {
+        ...baseDraft(),
+        entities: [...baseDraft().entities, newEntity("pup")],
+        relations: [own],
+        appends: { dog: {} as never },
+      },
+      [syn]
+    );
+
+    expect(storedRelationChanges(toggleLeftOut(draft, "dog"))).toEqual({
+      updated: [{ before: syn, changes: { entityIds: ["dog", "hound", "puppy", "pup"] } }],
+      deleted: [],
+    });
+    // taking the left-out draft out of the synonym would change its stored state
+    const withoutDog = updateDraftRelation(draft, "s2", { entityIds: ["hound", "puppy", "pup"] });
+    expect(storedRelationChanges(toggleLeftOut(withoutDog, "dog"))).toEqual({
+      updated: [],
+      deleted: [],
+    });
+  });
+
   it("folds a synonym of the import into a stored one loaded before it", () => {
     // the stored synonym came with another append; this one brings its own
     const draft = withLoadedSince(
