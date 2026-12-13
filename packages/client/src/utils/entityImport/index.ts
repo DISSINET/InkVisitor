@@ -5,7 +5,7 @@ export {
   storedRelationsOf,
 } from "./apiAdapters";
 export { buildEntityJson, buildEntityJsonFromRelations } from "./entityJson";
-export { count, errorMessage, formatIssue, STALE_ACTION } from "./helpers";
+export { count, errorMessage, formatIssue, settleInBatches, STALE_ACTION } from "./helpers";
 export { maxImportEntities } from "./types";
 export type { ImportIssue, ImportPlan, ImportValidation, StoredRelationChanges } from "./types";
 export { validateImport } from "./validateImport";

@@ -6,6 +6,7 @@ import { HTML5Backend } from "react-dnd-html5-backend";
 import { createRoot, Root } from "react-dom/client";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
+import { toast } from "react-toastify";
 import store from "redux/store";
 import { ThemeProvider } from "styled-components";
 import theme from "Theme/theme";
@@ -13,10 +14,11 @@ import { EntityImportModal } from "./EntityImportModal";
 
 // the server behind the modal: every call answers empty, except the entity
 // lookups, which the test answers when it wants
-const { entitiesGet, entitiesSearch, entityCreate } = vi.hoisted(() => ({
+const { entitiesGet, entitiesSearch, entityCreate, relationsGet } = vi.hoisted(() => ({
   entitiesGet: vi.fn(async (_ids: string[]) => ({ data: [] as unknown[] })),
   entitiesSearch: vi.fn(async () => ({ data: [] as unknown[] })),
   entityCreate: vi.fn(async () => ({ data: { result: true } })),
+  relationsGet: vi.fn(async (_entityId: string) => ({ data: [] as unknown[] })),
 }));
 vi.mock("api", () => {
   const answer = async () => ({ data: [] });
@@ -24,6 +26,7 @@ vi.mock("api", () => {
     entitiesGet,
     entitiesSearch,
     entityCreate,
+    relationsGet,
     isLoggedIn: () => true,
   };
   return { default: new Proxy({}, { get: (_target, key: string) => calls[key] ?? answer }) };
@@ -70,6 +73,21 @@ const clickValidating = (label: string) =>
     buttonNamed(label).click();
     await afterPaint();
   });
+
+// a concept as the database stores it
+const storedConcept = (id: string, label: string) => ({
+  id,
+  class: "C",
+  labels: [label],
+  detail: "",
+  language: "eng",
+  notes: [],
+  data: {},
+  props: [],
+  references: [],
+  isTemplate: false,
+  updatedAt: "t1",
+});
 
 const pasteAndValidate = async (input: unknown) => {
   const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
@@ -292,5 +310,173 @@ describe("EntityImportModal", () => {
     await act(async () => buttonNamed("Cancel").click());
     await act(async () => buttonNamed("Discard changes and close").click());
     expect(closeModal).toHaveBeenCalled();
+  });
+
+  it("closes without asking when a synonym only joined a stored cloud", async () => {
+    closeModal.mockClear();
+    const stored = {
+      id: "stored-dog",
+      class: "C",
+      labels: ["TEST dog"],
+      detail: "",
+      language: "eng",
+      notes: [],
+      data: {},
+      props: [],
+      references: [],
+      isTemplate: false,
+    };
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: ids.includes(stored.id) ? [stored] : [],
+    }));
+    relationsGet.mockImplementation(async (entityId: string) => ({
+      data:
+        entityId === stored.id
+          ? [{ id: "s1", type: "SYN", entityIds: ["stored-dog", "stored-hound"] }]
+          : [],
+    }));
+    try {
+      await pasteAndValidate([
+        { id: "stored-dog", class: "C", labels: ["TEST dog"] },
+        {
+          class: "C",
+          labels: ["TEST pup"],
+          relations: [{ type: "SYN", entityIds: ["stored-dog"] }],
+        },
+      ]);
+      await act(afterPaint);
+      expect(relationsGet).toHaveBeenCalledWith("stored-dog", {}, false, expect.anything());
+
+      await act(async () => buttonNamed("Cancel").click());
+
+      expect(closeModal).toHaveBeenCalled();
+    } finally {
+      relationsGet.mockReset();
+      relationsGet.mockResolvedValue({ data: [] });
+    }
+  });
+
+  it("keeps the stale issues of the other drafts through an undo of an append", async () => {
+    const stored = storedConcept("stored-dog", "TEST dog");
+    entitiesSearch.mockResolvedValue({ data: [stored] });
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: ids.includes(stored.id) ? [stored] : [],
+    }));
+    await pasteAndValidate({ class: "C", labels: ["TEST dog"], detail: "canine" });
+    await clickValidating("append to it");
+
+    writeOutcome.current = {
+      status: "conflict",
+      errors: [
+        { entityId: "stored-dog", message: "TEST dog changed", stale: true },
+        { entityId: "stored-cat", message: "TEST cat changed", stale: true },
+      ],
+    };
+    try {
+      await clickValidating("Import 1 entity");
+      await act(afterPaint);
+    } finally {
+      writeOutcome.current = undefined;
+    }
+    expect(document.body.textContent).toContain("TEST cat changed");
+
+    await act(async () => buttonNamed("undo append").click());
+    await act(async () => buttonNamed("Undo append").click());
+
+    expect(document.body.textContent).not.toContain("TEST dog changed");
+    expect(document.body.textContent).toContain("TEST cat changed");
+  });
+
+  it("says which entities were already in the database as given", async () => {
+    const info = vi.spyOn(toast, "info");
+    const stored = storedConcept("stored-dog", "TEST dog");
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: ids.includes(stored.id) ? [stored] : [],
+    }));
+    await pasteAndValidate({ id: "stored-dog", class: "C", labels: ["TEST dog"] });
+
+    writeOutcome.current = {
+      status: "created",
+      entityIds: [],
+      appendedIds: [],
+      relationCount: 0,
+      updatedRelationCount: 0,
+      deletedRelationCount: 0,
+    };
+    try {
+      await clickValidating("Import 1 entity");
+      await act(afterPaint);
+    } finally {
+      writeOutcome.current = undefined;
+    }
+
+    expect(info).toHaveBeenCalledWith(
+      "Imported 0 entities, 0 relations; 1 entity already in the database as given"
+    );
+  });
+
+  it("names the stored entity as it is now when an append moved onto it is undone", async () => {
+    const stored = storedConcept("stored-dog", "TEST dog");
+    entitiesSearch.mockResolvedValue({ data: [stored] });
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: ids.includes(stored.id) ? [stored] : [],
+    }));
+    await pasteAndValidate({ class: "C", labels: ["TEST dog"], detail: "canine" });
+    await clickValidating("append to it");
+
+    writeOutcome.current = {
+      status: "conflict",
+      errors: [{ entityId: "stored-dog", message: "TEST dog changed", stale: true }],
+    };
+    try {
+      await clickValidating("Import 1 entity");
+      await act(afterPaint);
+    } finally {
+      writeOutcome.current = undefined;
+    }
+    const renamed = { ...stored, labels: ["TEST hound"], updatedAt: "t2" };
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: ids.includes(stored.id) ? [renamed] : [],
+    }));
+    await clickValidating("use the current database version");
+    await act(afterPaint);
+
+    await act(async () => buttonNamed("undo append").click());
+    await act(async () => buttonNamed("Undo append").click());
+
+    expect(document.body.textContent).toContain('no longer appended to "TEST hound"');
+  });
+
+  it("shows the stored relations that loaded when another appended entity's failed", async () => {
+    const dog = storedConcept("stored-dog", "TEST dog");
+    const cat = storedConcept("stored-cat", "TEST cat");
+    const hound = storedConcept("stored-hound", "TEST hound");
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: [dog, cat, hound].filter((entity) => ids.includes(entity.id)),
+    }));
+    relationsGet.mockImplementation(async (entityId: string) => {
+      if (entityId === cat.id) {
+        throw new Error("TEST failed");
+      }
+      return {
+        data:
+          entityId === dog.id
+            ? [{ id: "s1", type: "SYN", entityIds: ["stored-dog", "stored-hound"] }]
+            : [],
+      };
+    });
+    try {
+      await pasteAndValidate([
+        { id: "stored-dog", class: "C", labels: ["TEST dog"], detail: "canine" },
+        { id: "stored-cat", class: "C", labels: ["TEST cat"], detail: "feline" },
+      ]);
+      await act(afterPaint);
+      await act(afterPaint);
+
+      expect(document.body.textContent).toContain("TEST hound");
+    } finally {
+      relationsGet.mockReset();
+      relationsGet.mockResolvedValue({ data: [] });
+    }
   });
 });

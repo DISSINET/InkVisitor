@@ -106,3 +106,22 @@ export const errorMessage = (error: unknown): string => {
   }
   return "unknown error";
 };
+
+/**
+ * Runs the call for each item, at most `limit` at a time; a failed call
+ * leaves its item undefined in the results and stops none of the others.
+ */
+export const settleInBatches = async <T, R>(
+  items: T[],
+  limit: number,
+  call: (item: T) => Promise<R>
+): Promise<(R | undefined)[]> => {
+  const results: (R | undefined)[] = [];
+  for (let start = 0; start < items.length; start += limit) {
+    const batch = await Promise.allSettled(items.slice(start, start + limit).map(call));
+    results.push(
+      ...batch.map((result) => (result.status === "fulfilled" ? result.value : undefined))
+    );
+  }
+  return results;
+};

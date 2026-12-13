@@ -41,6 +41,7 @@ import {
   replaceUndoEntityId,
   setAllConflictChoices,
   setConflictChoice,
+  settleInBatches,
   storedRelationChanges,
   storedRelationsOf,
   toggleLeftOut,
@@ -99,11 +100,13 @@ const afterPaint = () =>
 // one "append to it", with what undoing it needs
 interface AppendRecord {
   undo: AppendUndo;
-  storedLabel?: string;
 }
 
 // how many imported entities Import opens in Detail when asked to
 const DETAIL_OPEN_COUNT = 10;
+
+// the appended entities whose stored relations load at once
+const RELATION_LOADS_AT_ONCE = 5;
 
 interface EntityImportModal {
   closeModal: () => void;
@@ -258,19 +261,33 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       return;
     }
     ids.forEach((id) => requestedRelationIds.current.add(id));
-    Promise.all(ids.map(storedRelationsOf))
-      .then((found) =>
-        setDraft(
-          (current) =>
-            current &&
-            addStoredRelations(
-              current,
-              // an append undone while its relations loaded takes none of them
-              found.filter((_, index) => ids[index] in (current.appends ?? {})).flat(),
-            ),
-        ),
-      )
-      .catch(() => ids.forEach((id) => requestedRelationIds.current.delete(id)));
+    // one failed load keeps the others; it is asked again at the next edit
+    settleInBatches(ids, RELATION_LOADS_AT_ONCE, storedRelationsOf).then((found) => {
+      ids
+        .filter((_, index) => !found[index])
+        .forEach((id) => requestedRelationIds.current.delete(id));
+      if (!found.some(Boolean)) {
+        return;
+      }
+      setDraft((current) => {
+        if (!current) {
+          return current;
+        }
+        const loaded = addStoredRelations(
+          current,
+          // an append undone while its relations loaded takes none of them
+          found
+            .filter((_, index) => ids[index] in (current.appends ?? {}))
+            .flatMap((relations) => relations ?? []),
+        );
+        // a synonym folded into a stored cloud is no edit, so unedited
+        // drafts stay unedited
+        if (draftSnapshot(current) === validatedSnapshot.current) {
+          validatedSnapshot.current = draftSnapshot(loaded);
+        }
+        return loaded;
+      });
+    });
   }, [draft]);
 
   const handleFileLoad = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -388,7 +405,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
             { ...record, undo: replaceUndoEntityId(record.undo, entityId, storedId) },
           ])
         ),
-        [storedId]: { undo: appendUndoOf(draft, entityId, storedId), storedLabel },
+        [storedId]: { undo: appendUndoOf(draft, entityId, storedId) },
       }));
       replaceErrorsKeepingStale([]);
       setDraftNotes((notes) => [
@@ -418,6 +435,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     if (!record) {
       return;
     }
+    // a move onto the current version may have renamed the stored entity
+    const storedLabel = draft?.appends?.[storedId]?.stored.labels[0] ?? storedId;
     setDraft((current) => current && undoAppend(current, record.undo));
     // its stored relations load again if it is appended again
     requestedRelationIds.current.delete(storedId);
@@ -432,12 +451,15 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
           ]),
       ),
     );
-    setDraftErrors([]);
+    // the other entities' stale issues stay, with their way to the current version
+    setDraftErrors((errors) =>
+      errors.filter((issue) => issue.stale && issue.entityId !== storedId),
+    );
     setDraftNotes((notes) => [
       ...notes,
       {
         label: record.undo.entity.labels[0],
-        message: `no longer appended to "${record.storedLabel}"`,
+        message: `no longer appended to "${storedLabel}"`,
       },
     ]);
   };
@@ -573,6 +595,13 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       const copies = copyCount
         ? `; ${count(copyCount, "Value", "Values")} created`
         : "";
+      // an appended entity the drafts add nothing to is not written
+      const unchangedCount = plan.entities.filter(
+        (entity) => plan.appends[entity.id] && !result.appendedIds.includes(entity.id),
+      ).length;
+      const unchanged = unchangedCount
+        ? `; ${entityCount(unchangedCount)} already in the database as given`
+        : "";
       const stored = [
         result.updatedRelationCount ? `${result.updatedRelationCount} changed` : "",
         result.deletedRelationCount ? `${result.deletedRelationCount} unlinked` : "",
@@ -580,7 +609,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         .filter(Boolean)
         .join(", ");
       toast.info(
-        `Imported ${entityCount(result.entityIds.length - copyCount)}${appended}, ${relations}${copies}${
+        `Imported ${entityCount(result.entityIds.length - copyCount)}${appended}, ${relations}${copies}${unchanged}${
           stored ? `; stored relations: ${stored}` : ""
         }`,
       );
