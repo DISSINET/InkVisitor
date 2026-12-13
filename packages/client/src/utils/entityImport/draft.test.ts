@@ -534,6 +534,33 @@ describe("undoAppend", () => {
     );
   });
 
+  it("keeps the record of the drafts made in the app through an append and its undo", () => {
+    // fresh and its Value were made in the app; the append finds the Value's metaprop stored
+    let before = addDraftEntity(baseDraft(), newEntity("v-new", { class: "V", labels: ["red"] }));
+    before = addDraftEntity(
+      before,
+      newEntity("fresh", { props: [{ type: "dog", value: "v-new" }] })
+    );
+    const undo = appendUndoOf(before, "fresh", "stored-fresh");
+
+    const replaced = replaceEntityId(before, "fresh", "stored-fresh");
+    expect(replaced.createdIds).toEqual(["v-new", "stored-fresh"]);
+    const appended: ImportDraft = {
+      ...replaced,
+      entities: replaced.entities.filter((entity) => entity.id !== "v-new"),
+      createdIds: ["stored-fresh"],
+      appends: {
+        "stored-fresh": {
+          stored: existingEntity("stored-fresh"),
+          conflicts: [],
+          skipped: {} as never,
+        },
+      },
+    };
+
+    expect(undoAppend(appended, undo).createdIds).toEqual(["fresh", "v-new"]);
+  });
+
   it("undoes an earlier append and keeps a later one", () => {
     const before: ImportDraft = {
       ...baseDraft(),

@@ -115,6 +115,7 @@ export const replaceEntityId = (draft: ImportDraft, fromId: string, toId: string
       ...relation,
       entityIds: relation.entityIds.map(swap),
     })),
+    createdIds: draft.createdIds?.map(swap),
     leftOutIds: draft.leftOutIds?.map(swap),
   };
 };
@@ -507,6 +508,8 @@ export interface AppendUndo {
   copyIds: string[];
   // every draft then, to tell the drafts made since
   draftIds: string[];
+  // the drafts made in the app then, which the entity limit skips
+  createdIds: string[];
 }
 
 export const appendUndoOf = (
@@ -540,6 +543,7 @@ export const appendUndoOf = (
     entities,
     copyIds: entities.filter((entity) => isValueCopy(draft, entity.id)).map((entity) => entity.id),
     draftIds: draft.entities.map((entity) => entity.id),
+    createdIds: draft.createdIds ?? [],
   };
 };
 
@@ -572,6 +576,7 @@ export const replaceUndoEntityId = (
     })),
     copyIds: undo.copyIds.map(swap),
     draftIds: undo.draftIds.map(swap),
+    createdIds: undo.createdIds.map(swap),
   };
 };
 
@@ -701,6 +706,12 @@ export const undoAppend = (draft: ImportDraft, undo: AppendUndo): ImportDraft =>
     dropped = next;
   }
 
+  // a draft made in the app that the append left out comes back as one
+  const createdIds = [
+    ...(draft.createdIds ?? []).map(swapBack),
+    ...restored.filter((entity) => undo.createdIds.includes(entity.id)).map((entity) => entity.id),
+  ].filter((id) => !dropped.has(id));
+
   return {
     ...draft,
     entities: all.filter((entity) => !dropped.has(entity.id)),
@@ -711,7 +722,7 @@ export const undoAppend = (draft: ImportDraft, undo: AppendUndo): ImportDraft =>
       ...(draft.valueCopyIds ?? []),
       ...undo.copyIds.filter((id) => !present.has(id)),
     ],
-    createdIds: draft.createdIds?.filter((id) => !dropped.has(id)),
+    createdIds: createdIds.length || draft.createdIds ? createdIds : undefined,
     leftOutIds: draft.leftOutIds?.map(swapBack).filter((id) => !dropped.has(id)),
   };
 };
