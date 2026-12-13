@@ -435,7 +435,8 @@ const EntityTagInner: React.FC<EntityTag> = ({
             onDoubleClickOverride(e);
             return;
           }
-          if (isUnstored && editing.openUnstored) {
+          // a tag set to ignore double clicks opens no draft either
+          if (isUnstored && editing.openUnstored && !disableDoubleClickProp) {
             editing.openUnstored(entity.id);
             return;
           }
