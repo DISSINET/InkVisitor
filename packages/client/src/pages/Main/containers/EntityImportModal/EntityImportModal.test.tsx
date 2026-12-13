@@ -387,7 +387,7 @@ describe("EntityImportModal", () => {
     expect(document.body.textContent).toContain("TEST cat changed");
   });
 
-  it("says which entities were already in the database as given", async () => {
+  it("counts the appended entities the import leaves unchanged", async () => {
     const info = vi.spyOn(toast, "info");
     const stored = storedConcept("stored-dog", "TEST dog");
     entitiesGet.mockImplementation(async (ids: string[]) => ({
@@ -411,7 +411,7 @@ describe("EntityImportModal", () => {
     }
 
     expect(info).toHaveBeenCalledWith(
-      "Imported 0 entities, 0 relations; 1 entity already in the database as given"
+      "Imported 0 entities, 0 relations; 1 entity unchanged"
     );
   });
 

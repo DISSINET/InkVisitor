@@ -599,9 +599,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       const unchangedCount = plan.entities.filter(
         (entity) => plan.appends[entity.id] && !result.appendedIds.includes(entity.id),
       ).length;
-      const unchanged = unchangedCount
-        ? `; ${entityCount(unchangedCount)} already in the database as given`
-        : "";
+      const unchanged = unchangedCount ? `; ${entityCount(unchangedCount)} unchanged` : "";
       const stored = [
         result.updatedRelationCount ? `${result.updatedRelationCount} changed` : "",
         result.deletedRelationCount ? `${result.deletedRelationCount} unlinked` : "",
