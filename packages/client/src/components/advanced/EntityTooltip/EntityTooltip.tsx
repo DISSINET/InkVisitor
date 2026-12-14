@@ -20,6 +20,7 @@ import {
   tooltipAnchorLinesCompact,
   tooltipLabelSeparator,
 } from "Theme/constants";
+import { IcoCancel } from "Theme/icons";
 import { ThemeColor } from "Theme/theme";
 import api from "api";
 import { LetterIcon, Tooltip } from "components";
@@ -83,6 +84,10 @@ interface EntityTooltip {
   referenceElement: HTMLDivElement | null;
   customTooltipAttributes?: { partLabel?: string; childCount?: number };
   isTemplate?: boolean;
+  // an entity not stored yet: its tooltip shows only what the entity holds
+  skipFetch?: boolean;
+  // a line about the entity where the tag is shown, such as an import
+  note?: string;
 }
 
 const getAnchorLines = (distinctCount: number) =>
@@ -113,6 +118,8 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
   referenceElement,
   customTooltipAttributes,
   isTemplate = false,
+  skipFetch = false,
+  note,
 }) => {
   const [tooltipData, setTooltipData] = useState<
     EntityTooltipNamespace.IResponse | false
@@ -137,7 +144,7 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
       setTooltipData(res.data ?? false);
       return res.data;
     },
-    enabled: api.isLoggedIn() && !!entityId && allowFetch,
+    enabled: api.isLoggedIn() && !!entityId && allowFetch && !skipFetch,
   });
 
   // one entry per distinct anchor text in a document, with its count
@@ -193,6 +200,14 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
                     {")"}
                   </>
                 </StyledLabel>
+              </StyledRow>
+            )}
+            {note && (
+              <StyledRow>
+                <StyledIconWrap>
+                  <IcoCancel />
+                </StyledIconWrap>
+                <StyledDetail>{note}</StyledDetail>
               </StyledRow>
             )}
             {customTooltipAttributes?.partLabel && (

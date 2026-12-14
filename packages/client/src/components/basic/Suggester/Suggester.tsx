@@ -80,6 +80,9 @@ interface Suggester {
   // measured input width, but never goes below SUGGESTION_LIST_MIN_WIDTH.
   suggestionListWidth?: number;
   disableCreate?: boolean;
+  // shows the create button disabled, with this as its tooltip, and keeps
+  // Enter from creating; picking from the search still works
+  createBlockedReason?: string;
   disableButtons?: boolean;
   isFetching?: boolean;
 
@@ -175,6 +178,7 @@ export const Suggester: React.FC<Suggester> = ({
   maxWidth,
   suggestionListWidth,
   disableCreate = false,
+  createBlockedReason,
   disableButtons = false,
 
   preSuggestions,
@@ -359,7 +363,7 @@ export const Suggester: React.FC<Suggester> = ({
     // Statements are created without a label, so allow triggering create with an
     // empty input; other classes still require at least one character.
     if (selected === -1 && (typed.length > 0 || category === EntityEnums.Class.Statement)) {
-      if (!disableCreate) {
+      if (!disableCreate && !createBlockedReason) {
         if (
           category === dropdownWildCard.value ||
           category === EntityEnums.Class.Statement ||
@@ -403,6 +407,9 @@ export const Suggester: React.FC<Suggester> = ({
   };
 
   const handleAddBtnClick = () => {
+    if (createBlockedReason) {
+      return;
+    }
     // Statements are created without a label, so allow triggering create with an
     // empty input; other classes still require at least one character.
     if (typed.length > 0 || category === EntityEnums.Class.Statement) {
@@ -689,14 +696,14 @@ export const Suggester: React.FC<Suggester> = ({
                         {rightContent && <StyledRightContentDivider />}
                         <IconButton
                           icon={<IcoPlusBold />}
-                          tooltipLabel="create new entity"
+                          tooltipLabel={createBlockedReason ?? "create new entity"}
                           color={buttonColorKey}
                           noBackground
                           noBorder
                           onClick={() => {
                             handleAddBtnClick();
                           }}
-                          disabled={disabled}
+                          disabled={disabled || !!createBlockedReason}
                         />
                       </>
                     )}

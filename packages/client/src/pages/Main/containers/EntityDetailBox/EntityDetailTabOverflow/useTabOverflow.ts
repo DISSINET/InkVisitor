@@ -10,29 +10,28 @@ import { OVERFLOW_TAB_WIDTH } from "./EntityDetailTabOverflowStyles";
 const MIN_TAB_WIDTH = 60;
 
 /**
- * Splits the tabs into those the strip has room for and those behind the
- * caret. The returned ref goes on the tab strip, whose width decides the split.
+ * Splits a strip of tabs into the ones that fit its width and the ones behind
+ * the caret. `tabGroupRef` goes on the strip.
  */
 export const useTabOverflow = <T extends { id: string }>(
   entities: T[],
   selectedId: string | undefined
 ) => {
-  const { ref, width } = useResizeObserver<HTMLDivElement>();
+  const { ref: tabGroupRef, width: tabGroupWidth } = useResizeObserver<HTMLDivElement>();
 
   // tabs share the strip evenly, so past a certain count every label is clipped
   // to a few characters; the ones that do not fit go behind the caret instead
   const visibleTabCount = useMemo(() => {
-    if (!width || entities.length * MIN_TAB_WIDTH <= width) {
+    if (!tabGroupWidth || entities.length * MIN_TAB_WIDTH <= tabGroupWidth) {
       return entities.length;
     }
-    return Math.max(1, Math.floor((width - OVERFLOW_TAB_WIDTH) / MIN_TAB_WIDTH));
-  }, [width, entities.length]);
+    return Math.max(1, Math.floor((tabGroupWidth - OVERFLOW_TAB_WIDTH) / MIN_TAB_WIDTH));
+  }, [tabGroupWidth, entities.length]);
 
   // A tab selected from elsewhere - a link, a query result, the caret list -
   // can sit past the last visible slot. It borrows that slot for display and
   // the tab that held it moves behind the caret; the order the tabs are kept
-  // in is untouched, since a narrower strip must not rewrite it (the Detail
-  // box writes its `detail` url param from that order). Each visible tab
+  // in is untouched, so a narrower strip never rewrites it. Each visible tab
   // carries its index in `entities` so drag-and-drop still moves the right one.
   const { visibleTabs, overflowEntities } = useMemo(() => {
     const selectedIndex = entities.findIndex((e) => e.id === selectedId);
@@ -54,5 +53,5 @@ export const useTabOverflow = <T extends { id: string }>(
     };
   }, [entities, visibleTabCount, selectedId]);
 
-  return { ref, visibleTabs, overflowEntities };
+  return { tabGroupRef, visibleTabs, overflowEntities };
 };

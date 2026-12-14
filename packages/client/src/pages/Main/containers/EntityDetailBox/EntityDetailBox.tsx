@@ -118,11 +118,11 @@ export const EntityDetailBox: React.FC<EntityDetailBox> = ({
     removeDetailId(entityId);
   };
 
-  const {
-    ref: tabGroupRef,
-    visibleTabs,
-    overflowEntities,
-  } = useTabOverflow(entities, selectedDetailId);
+  // the order of `entities` is what the `detail` url param is written from
+  const { tabGroupRef, visibleTabs, overflowEntities } = useTabOverflow(
+    entities,
+    selectedDetailId
+  );
 
   const moveRow = useCallback((dragIndex: number, hoverIndex: number) => {
     setEntities((prevEntities) =>

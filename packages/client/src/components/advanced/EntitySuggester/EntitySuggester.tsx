@@ -15,6 +15,7 @@ import {
 } from "@inkvisitor/shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STATEMENT_LABEL_NOT_RECOMMENDED, wildCardChar } from "Theme/constants";
+import { draftsNamed } from "./draftsNamed";
 import api from "api";
 import { Suggester, Button, IconWithTooltip } from "components";
 import { CEntity, InstTemplate } from "constructors";
@@ -206,8 +207,8 @@ const EntitySuggesterFull: React.FC<
 }) => {
   // where creating an entity would write too early (the JSON import's drafts),
   // no entity is created and no template is linked or instantiated
-  const { createsEntities } = useEntityEditing();
-  const disableCreate = disableCreateProp || !createsEntities;
+  const { createsEntities, createDraft, drafts } = useEntityEditing();
+  const disableCreate = disableCreateProp || (!createsEntities && !createDraft);
   const disableTemplateInstantiation = disableTemplateInstantiationProp || !createsEntities;
   const disableTemplatesAccept = disableTemplatesAcceptProp || !createsEntities;
 
@@ -383,6 +384,10 @@ const EntitySuggesterFull: React.FC<
     if (!disableCleanTypedAfterCreate) {
       handleClean();
     }
+    // a draft opens where the drafts are, and nothing stored changed
+    if (createDraft) {
+      return;
+    }
     if (openDetailOnCreate && entity.class !== EntityEnums.Class.Value) {
       openCreatedInDetail(entity.id);
     }
@@ -417,7 +422,12 @@ const EntitySuggesterFull: React.FC<
         newCreated.label,
         newCreated.detail,
       );
-      entityCreateMutation.mutate(newEntity);
+      if (createDraft) {
+        createDraft(newEntity);
+        onMutationSuccess(newEntity);
+      } else {
+        entityCreateMutation.mutate(newEntity);
+      }
     }
   };
 
@@ -488,7 +498,8 @@ const EntitySuggesterFull: React.FC<
       entityClass: item.entityClass,
       categoryTypes,
       reuseDroppedValue,
-      canCreate: canCreateEntities(getStoredUserRole(), disableCreate),
+      // a copy of a dropped Value is written to the database at once
+      canCreate: canCreateEntities(getStoredUserRole(), disableCreate || !createsEntities),
     });
 
   const handleDropped = async (newDropped: EntityDragItem, instantiateTemplate?: boolean) => {
@@ -591,6 +602,28 @@ const EntitySuggesterFull: React.FC<
           },
     }));
 
+  // the drafts come first; an appended draft is listed as the drafts hold it,
+  // not as stored
+  const typedDrafts =
+    drafts && debouncedTyped.length > 1
+      ? draftsNamed(
+          drafts,
+          debouncedTyped,
+          selectedCategory === dropdownWildCard.value ? undefined : selectedCategory,
+          excludedEntityClasses,
+        )
+      : [];
+  const typedSuggestions = typedDrafts.length
+    ? [
+        ...filterSuggestionsInOrder(
+          typedDrafts.map((entity) => ({ ...entity, right: UserEnums.RoleMode.Write })),
+        ),
+        ...(suggestions ?? []).filter(
+          ({ entity }) => !typedDrafts.some((typedDraft) => typedDraft.id === entity.id),
+        ),
+      ]
+    : suggestions;
+
   const preRows =
     preSuggestions && filterSuggestions(getClassFilteredPreSuggestions(preSuggestions));
   // on an empty input the pre-suggestions follow the priority rows in one list,
@@ -601,7 +634,7 @@ const EntitySuggesterFull: React.FC<
     <>
       <Suggester
         isFetching={isFetchingStatement}
-        suggestions={listsPreRows ? preRows : suggestions || []}
+        suggestions={listsPreRows ? preRows : typedSuggestions || []}
         prioritySuggestions={priorityRows}
         preSuggestions={listsPreRows ? undefined : preRows}
         contextSuggestions={
@@ -661,6 +694,12 @@ const EntitySuggesterFull: React.FC<
         }}
         isWrongDropCategory={isWrongDropCategory}
         disableCreate={disableCreate}
+        // the import leaves Statements out, so a draft can only point at a stored one
+        createBlockedReason={
+          createDraft && selectedCategory === EntityEnums.Class.Statement
+            ? "Statements can't be created in the import; pick one from the search"
+            : undefined
+        }
         disableButtons={disableButtons}
         disableEnter={disableEnter}
         inputWidth={inputWidth}
