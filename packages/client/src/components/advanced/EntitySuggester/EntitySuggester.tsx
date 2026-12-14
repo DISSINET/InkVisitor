@@ -130,6 +130,12 @@ interface EntitySuggesterProps {
   clearableInput?: boolean;
   onEmptyAddButtonClick?: () => void;
 }
+
+// the best ranked matches only: a two-letter prefix matches thousands of
+// entities, megabytes per keystroke. It leaves room for the rows the
+// suggester filters out itself (rights, used actants, templates).
+const SUGGESTIONS_SEARCH_LIMIT = 200;
+
 /** every bookmarked entity once, in folder order */
 const bookmarkedEntities = (folders: IResponseBookmarkFolder[]): IEntity[] => {
   const byId = new Map<string, IEntity>();
@@ -289,6 +295,7 @@ const EntitySuggesterFull: React.FC<
             ? undefined
             : (selectedCategory as EntityEnums.Class),
         excluded: excludedEntityClasses.length ? excludedEntityClasses : undefined,
+        limit: SUGGESTIONS_SEARCH_LIMIT,
       });
 
       return filterSuggestions(resSuggestions.data ?? []);

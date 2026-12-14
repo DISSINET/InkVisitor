@@ -445,6 +445,10 @@ export class ResponseSearch {
       entities = sortByWordMatch(sortByLength(entities), usedLabel);
     }
 
+    if (this.request.limit) {
+      entities = entities.slice(0, this.request.limit);
+    }
+
     const out: ResponseEntity[] = [];
     for (const entityData of entities) {
       const response = new ResponseEntity(getEntityClass(entityData));
