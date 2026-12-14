@@ -151,6 +151,8 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
       },
       // a left-out draft is not imported, so nothing can point at it
       drafts: draft.entities.filter((entity) => !leftOut.has(entity.id)),
+      // a left-out appended draft stays in the database, so links to it stay
+      notImportedIds: new Set([...leftOut.keys()].filter((id) => !draft.appends?.[id])),
       importMarks: selectedId ? importMarksOf(draft, selectedId) : undefined,
     }),
     [writes, draftEntityIds, onDraftChange, draft, selectedId, tabs, leftOut]

@@ -143,6 +143,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
   // double click would open Detail behind it.
   const editing = useEntityEditing();
   const isUnstored = editing.unstoredEntityIds.has(entity.id);
+  const isNotImported = editing.notImportedIds?.has(entity.id) ?? false;
   const disableDrag = disableDragProp || isUnstored;
   const disableDoubleClick = disableDoubleClickProp || !editing.offersStoredEntityFeatures;
   const disableContextMenu = disableContextMenuProp || isUnstored;
@@ -286,6 +287,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
           $isFavorited={isFavorited ?? false}
           $hasDocument={hasDocument}
           $isItalic={isFirstLabelEmpty(entity.labels)}
+          $struck={isNotImported}
         >
           {entityLabel}
         </StyledLabel>
@@ -308,6 +310,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
     showOnly,
     fullWidth,
     tagMaxWidth,
+    isNotImported,
   ]);
 
   const draggedEntity: DraggedEntityReduxItem = useAppSelector((state) => state.draggedEntity);
@@ -389,7 +392,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
   );
 
   return (
-    <StyledEntityTagWrap>
+    <StyledEntityTagWrap $notImported={isNotImported}>
       {tagHovered && !disableTooltip && !contextMenuPosition && (
         <EntityTooltip
           entityId={entity.id}
@@ -417,6 +420,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
           referenceElement={referenceEl.current}
           customTooltipAttributes={customTooltipAttributes}
           skipFetch={isUnstored}
+          note={isNotImported ? "not imported: left out of the import" : undefined}
         />
       )}
       <Tag

@@ -79,6 +79,9 @@ export interface EntityEditing {
   createDraft?: (entity: IEntity) => void;
   // entities not stored yet that suggesters offer beside the stored ones
   drafts?: IEntity[];
+  // entities left out of the import that will not be created; a link to one
+  // is not imported, and its tag says so
+  notImportedIds?: Set<string>;
   // given for an appended draft
   importMarks?: ImportMarks;
 }

@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router-dom";
 import store from "redux/store";
 import { ThemeProvider } from "styled-components";
 import theme from "Theme/theme";
-import { ImportDraft } from "utils/entityImport";
+import { ImportDraft, toggleLeftOut } from "utils/entityImport";
 import { normalizeEntities } from "utils/entityImport/normalizeEntities";
 import { saveStoredUser } from "utils/userStorage";
 import { EntityImportDrafts } from "./EntityImportDrafts";
@@ -230,6 +230,20 @@ describe("EntityImportDrafts", () => {
     await act(async () => toggle("Notes on the import").click());
     expect(text()).toContain("a note");
     expect(text()).toContain("an action");
+  });
+
+  it("strikes the tag of a left-out new draft where another draft links to it", async () => {
+    const struckRex = () =>
+      [...document.getElementById("entity-import-draft-detail")!.querySelectorAll("*")].some(
+        (element) =>
+          element.textContent === "TEST rex" &&
+          getComputedStyle(element).textDecoration.includes("line-through")
+      );
+    expect(text()).toContain("TEST rex");
+    expect(struckRex()).toBe(false);
+
+    await act(async () => changeDraft((current) => toggleLeftOut(current, "rex")));
+    expect(struckRex()).toBe(true);
   });
 
   it("offers no candidate that another draft was appended to since the search", async () => {
