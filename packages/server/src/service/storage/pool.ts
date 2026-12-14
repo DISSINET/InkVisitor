@@ -4,6 +4,8 @@ import { storage } from "./instance";
 
 export interface DbPoolOptions {
   max: number;
+  /** names the pool in the log line printed when a caller has to queue for it */
+  name?: string;
   acquireTimeoutMillis?: number;
   idleTimeoutMillis?: number;
 }
@@ -46,7 +48,18 @@ export default class DbPool {
   }
 
   async acquire(): Promise<Db> {
-    return this.pool.acquire();
+    const p = this.pool;
+    // no idle connection and no room to open one: this caller queues until a
+    // borrowed connection comes back
+    if (p.available > 0 || p.spareResourceCapacity > 0) {
+      return p.acquire();
+    }
+    const start = Date.now();
+    const db = await p.acquire();
+    console.warn(
+      `[${new Date().toUTCString()}] DB pool full: ${this.options.name || "request"} pool waited ${Date.now() - start}ms max=${this.options.max} pending=${p.pending}`
+    );
+    return db;
   }
 
   async release(instance: Db): Promise<void> {
