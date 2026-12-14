@@ -59,6 +59,7 @@ const UNIT_TEST_PATHS = [
   "src/common/trustProxy.test.ts",
   "src/middlewares/acl.test.ts",
   "src/middlewares/errors.test.ts",
+  "src/middlewares/profiler.test.ts",
   "src/models/action/action.test.ts",
   "src/models/audit/audit.test.ts",
   "src/models/backup/backup.test.ts",
