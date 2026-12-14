@@ -9,4 +9,4 @@
 ## Fixes
 
 - The geocoding settings are requested only on the Geocoding page and in its settings modal
-- Restore after a delete, and Reload in the new version toast, keep the open Detail tabs, Territory and Statement
+- Restoring a deleted entity no longer closes all Detail tabs
