@@ -68,6 +68,9 @@ export interface ImportDataSource {
 export interface StoredRelationChanges {
   deleted: Relation.IRelation[];
   updated: { before: Relation.IRelation; changes: Partial<Relation.IRelation> }[];
+  // by relation id, the left-out appended draft a relation here belongs to
+  // when no appended draft of the import holds it
+  leftOutOwners?: Record<string, string>;
 }
 
 export interface ImportPlan {

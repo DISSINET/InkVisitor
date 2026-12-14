@@ -99,11 +99,16 @@ export const writeImport = async (
             message: `id ${quote(entity.id)} was created in the database while the drafts were open`,
           }
     );
-  // each stored relation is checked through the appended draft it belongs to
-  const touched = [...toUpdate.map(({ before }) => before), ...toDelete].flatMap((relation) => {
-    const ownerId = relation.entityIds.find((entityId) => entityId in plan.appends);
-    return ownerId ? [{ relation, ownerId }] : [];
-  });
+  // each stored relation is checked through the appended draft it belongs to,
+  // which may be left out of the import
+  const leftOutOwners = plan.storedRelationChanges?.leftOutOwners ?? {};
+  const touched = [...toUpdate.map(({ before }) => before), ...toDelete].map((relation) => ({
+    relation,
+    ownerId:
+      relation.entityIds.find((entityId) => entityId in plan.appends) ??
+      leftOutOwners[relation.id] ??
+      relation.entityIds[0],
+  }));
   const ownerIds = unique(touched.map(({ ownerId }) => ownerId));
   const current = new Map(
     (await Promise.all(ownerIds.map((entityId) => api.getRelations(entityId))))
@@ -188,9 +193,30 @@ export const writeImport = async (
   }
 
   // a stored relation may be edited to point at an entity created above, and
-  // an unlinked one makes room for a new relation of a type allowed only once
+  // an unlinked one makes room for a new relation of a type allowed only once.
+  // The server merges a synonym cloud into every other cloud sharing a
+  // member, so the unlinks and the edits that take in no new member come
+  // first: a member moved between two stored clouds leaves one before it
+  // joins the other.
   if (!failure) {
-    for (const { before, changes } of toUpdate) {
+    for (const relation of toDelete) {
+      try {
+        await api.deleteRelation(relation.id);
+      } catch (error) {
+        failure = `Failed at unlinking ${describeStored(relation)}: ${errorMessage(error)}`;
+        break;
+      }
+      deletedRelations.push(relation);
+      onProgress(++done, total);
+    }
+  }
+  const takesInMember = ({ before, changes }: (typeof toUpdate)[number]) =>
+    !!changes.entityIds?.some((entityId) => !before.entityIds.includes(entityId));
+  if (!failure) {
+    for (const { before, changes } of [
+      ...toUpdate.filter((update) => !takesInMember(update)),
+      ...toUpdate.filter(takesInMember),
+    ]) {
       try {
         const merged =
           before.type === RelationEnums.Type.Synonym && changes.entityIds
@@ -205,18 +231,6 @@ export const writeImport = async (
         break;
       }
       updatedRelations.push(before);
-      onProgress(++done, total);
-    }
-  }
-  if (!failure) {
-    for (const relation of toDelete) {
-      try {
-        await api.deleteRelation(relation.id);
-      } catch (error) {
-        failure = `Failed at unlinking ${describeStored(relation)}: ${errorMessage(error)}`;
-        break;
-      }
-      deletedRelations.push(relation);
       onProgress(++done, total);
     }
   }
@@ -293,17 +307,9 @@ export const writeImport = async (
   };
   await restoreGroups(replacedSynonymGroups);
 
-  // the stored relations come back as they were, before the entities a
-  // changed one may point at are deleted
-  for (const relation of [...deletedRelations].reverse()) {
-    try {
-      await api.createRelation(relation);
-    } catch (error) {
-      leftovers.push(
-        `${describeStored(relation)} (${relation.id}): not restored, ${errorMessage(error)}`
-      );
-    }
-  }
+  // the stored relations come back as they were, in the reverse order of
+  // their writes so that no cloud takes in a member another still holds, and
+  // before the entities a changed one may point at are deleted
   for (const before of [...updatedRelations].reverse()) {
     const { id, ...stored } = before;
     try {
@@ -313,6 +319,15 @@ export const writeImport = async (
     }
   }
   await restoreGroups(groupsMergedByUpdates);
+  for (const relation of [...deletedRelations].reverse()) {
+    try {
+      await api.createRelation(relation);
+    } catch (error) {
+      leftovers.push(
+        `${describeStored(relation)} (${relation.id}): not restored, ${errorMessage(error)}`
+      );
+    }
+  }
 
   // the appended metaprops can point at created entities, so the appends are
   // undone before those are deleted

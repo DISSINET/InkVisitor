@@ -72,10 +72,16 @@ const fakeServer = (options: {
     },
     updateRelation: async (relationId, changes) => {
       calls.push(`update relation ${relationId} ${Object.keys(changes).join(",")}`);
+      if (!relations.has(relationId)) {
+        throw { error: "RelationDoesNotExits", message: "relation not found" };
+      }
       save({ ...relations.get(relationId)!, ...changes });
     },
     deleteRelation: async (relationId) => {
       calls.push(`delete relation ${relationId}`);
+      if (!relations.has(relationId)) {
+        throw { error: "RelationDoesNotExits", message: "relation not found" };
+      }
       relations.delete(relationId);
     },
     deleteEntities: async (ids) => {
@@ -341,8 +347,8 @@ describe("writeImport", () => {
       relationCount: 1,
     });
     expect(server.calls).toEqual([
-      "update relation s1 entityIds",
       "delete relation s2",
+      "update relation s1 entityIds",
       "create relation r1",
     ]);
     expect(server.relations.get("s1")!.entityIds).toEqual(["wolf", "hound"]);
@@ -404,6 +410,73 @@ describe("writeImport", () => {
     ]);
     expect(server.relations.get("c")).toEqual(cloud);
     expect(server.relations.get("g")).toEqual(group);
+  });
+
+  it("moves a member between stored synonyms, and moves it back on rollback", async () => {
+    const stored = { ...entity("y"), updatedAt: "t1" } as unknown as IEntity;
+    // members in the order the server keeps them
+    const to = relation("a", RelationEnums.Type.Synonym, "w", "x");
+    const shrunk = relation("b", RelationEnums.Type.Synonym, "v", "y", "z");
+    const emptied = relation("c", RelationEnums.Type.Synonym, "u", "y");
+    const write = (from: Relation.IRelation, failRelation?: string) => {
+      const server = fakeServer({ existing: [stored], relations: [to, from], failRelation });
+      const left = from.entityIds.filter((id) => id !== "y");
+      const outcome = writeImport(
+        {
+          ...plan([stored], [relation("r1", RelationEnums.Type.Holonym, "y", "w")], {
+            y: { stored, conflicts: [], skipped: emptySkips() },
+          }),
+          storedRelationChanges: {
+            updated: [
+              { before: to, changes: { entityIds: ["w", "x", "y"] } },
+              ...(left.length > 1 ? [{ before: from, changes: { entityIds: left } }] : []),
+            ],
+            deleted: left.length > 1 ? [] : [from],
+          },
+        },
+        server.api
+      );
+      return { server, outcome };
+    };
+
+    for (const from of [shrunk, emptied]) {
+      const moved = write(from);
+      expect(await moved.outcome).toMatchObject({ status: "created" });
+      expect(moved.server.relations.get("a")!.entityIds).toEqual(["w", "x", "y"]);
+      const left = moved.server.relations.get(from.id);
+      expect(left?.entityIds).toEqual(from === shrunk ? ["v", "z"] : undefined);
+
+      const failed = write(from, "r1");
+      expect(await failed.outcome).toMatchObject({ status: "rolledBack" });
+      expect(failed.server.relations.get("a")).toEqual(to);
+      expect(failed.server.relations.get(from.id)).toEqual(from);
+    }
+  });
+
+  it("checks a changed stored synonym of a left-out appended draft before writing", async () => {
+    const cloud = relation("c", RelationEnums.Type.Synonym, "a", "d", "l");
+    const server = fakeServer({
+      existing: [entity("dog")],
+      relations: [{ ...cloud, entityIds: ["a", "d", "l", "x"] }],
+    });
+
+    const outcome = await writeImport(
+      {
+        ...plan([entity("cat")]),
+        storedRelationChanges: {
+          updated: [{ before: cloud, changes: { entityIds: ["a", "l"] } }],
+          deleted: [],
+          leftOutOwners: { c: "l" },
+        },
+      },
+      server.api
+    );
+
+    expect(outcome).toMatchObject({
+      status: "conflict",
+      errors: [{ entityId: "l", stale: true }],
+    });
+    expect(server.calls).toEqual([]);
   });
 
   it("lists what the rollback could not remove", async () => {

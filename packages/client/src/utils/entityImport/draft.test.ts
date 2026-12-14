@@ -1257,6 +1257,22 @@ describe("stored relations of an appended draft", () => {
     });
   });
 
+  it("names the left-out appended draft a changed stored synonym belongs to", () => {
+    const cloud = relation("s3", RelationEnums.Type.Synonym, "dog", "hound", "cat");
+    const draft = addStoredRelations(
+      { ...baseDraft(), relations: [], appends: { dog: {} as never } },
+      [cloud]
+    );
+    const edited = updateDraftRelation(draft, "s3", { entityIds: ["dog", "hound"] });
+
+    expect(storedRelationChanges(toggleLeftOut(edited, "dog"))).toEqual({
+      updated: [{ before: cloud, changes: { entityIds: ["dog", "hound"] } }],
+      deleted: [],
+      leftOutOwners: { s3: "dog" },
+    });
+    expect(storedRelationChanges(edited).leftOutOwners).toBeUndefined();
+  });
+
   it("leaves a stored relation with a left-out member as it is stored", () => {
     const draft = toggleLeftOut(deleteDraftRelation(withStored(), "s1"), "dog");
     expect(storedRelationChanges(draft)).toEqual({ updated: [], deleted: [] });
@@ -1317,6 +1333,7 @@ describe("stored relations of an appended draft", () => {
     expect(storedRelationChanges(toggleLeftOut(draft, "dog"))).toEqual({
       updated: [{ before: syn, changes: { entityIds: ["dog", "hound", "puppy", "pup"] } }],
       deleted: [],
+      leftOutOwners: { s2: "dog" },
     });
     // taking the left-out draft out of the synonym would change its stored state
     const withoutDog = updateDraftRelation(draft, "s2", { entityIds: ["hound", "puppy", "pup"] });

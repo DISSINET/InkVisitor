@@ -183,36 +183,6 @@ export const validateImport = async (
     });
     return false;
   });
-  // an appended draft carries the references of its stored entity, and Detail
-  // saves a reference with no resource yet; the import leaves those as stored
-  const keptEmptyResource = (issue: ImportIssue) => {
-    const index = issue.path?.match(/^references\[(\d+)\]\.resource$/)?.[1];
-    const entity = entities.find((item) => item.index === issue.entityIndex)?.entity;
-    const stored = entity && context.appendTargets?.[entity.id];
-    const reference = index !== undefined ? entity?.references[Number(index)] : undefined;
-    return (
-      !!stored &&
-      !!reference &&
-      !reference.resource &&
-      stored.references.some(
-        (candidate) => !candidate.resource && candidate.value === reference.value
-      )
-    );
-  };
-  // the root territory has no parent, and an append keeps the stored parent
-  const keptNoParent = (issue: ImportIssue) => {
-    const entity = entities.find((item) => item.index === issue.entityIndex)?.entity;
-    const stored = entity && context.appendTargets?.[entity.id];
-    return (
-      issue.path === "data.parent" &&
-      stored?.class === EntityEnums.Class.Territory &&
-      !(stored as ITerritory).data.parent
-    );
-  };
-  const errors = [
-    ...normalized.errors.filter((issue) => !keptEmptyResource(issue) && !keptNoParent(issue)),
-    ...relationItems.errors,
-  ];
   notes.push(...relationItems.notes);
 
   const batchIds = unique(entities.map(({ entity }) => entity.id));
@@ -228,6 +198,43 @@ export const validateImport = async (
   ]).filter((entityId) => !batch.has(entityId));
   const requestedIds = unique([...batchIds, ...referencedIds]);
   const found = requestedIds.length ? await context.source.getEntities(requestedIds) : [];
+
+  // the stored entity an input entity is appended to: the one the drafts
+  // loaded, or the one found under its id; a Value is never appended
+  const appendedTo = (issue: ImportIssue) => {
+    const entity = entities.find((item) => item.index === issue.entityIndex)?.entity;
+    if (!entity || entity.class === EntityEnums.Class.Value) {
+      return undefined;
+    }
+    const stored =
+      context.appendTargets?.[entity.id] ?? found.find((candidate) => candidate.id === entity.id);
+    return stored?.class === entity.class ? { entity, stored } : undefined;
+  };
+  // an appended entity carries the references of its stored entity, and
+  // Detail saves a reference with no resource yet; the import leaves those
+  // as stored
+  const keptEmptyResource = (issue: ImportIssue) => {
+    const index = issue.path?.match(/^references\[(\d+)\]\.resource$/)?.[1];
+    const target = index !== undefined ? appendedTo(issue) : undefined;
+    const reference = target?.entity.references[Number(index)];
+    return (
+      !!target &&
+      !!reference &&
+      !reference.resource &&
+      target.stored.references.some(
+        (candidate) => !candidate.resource && candidate.value === reference.value
+      )
+    );
+  };
+  // the root territory has no parent, and an append keeps the stored parent
+  const keptNoParent = (issue: ImportIssue) => {
+    const stored = issue.path === "data.parent" ? appendedTo(issue)?.stored : undefined;
+    return stored?.class === EntityEnums.Class.Territory && !(stored as ITerritory).data.parent;
+  };
+  const errors = [
+    ...normalized.errors.filter((issue) => !keptEmptyResource(issue) && !keptNoParent(issue)),
+    ...relationItems.errors,
+  ];
 
   // A Value is never appended: an input Value with a taken id is created under
   // a new id, and the links of the input to it follow.

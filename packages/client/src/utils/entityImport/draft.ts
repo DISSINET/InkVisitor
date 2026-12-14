@@ -353,6 +353,12 @@ export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges
     relation?.entityIds.includes(id) ?? false;
   const current = new Map(draft.relations.map((relation) => [relation.id, relation]));
   const changes: StoredRelationChanges = { deleted: [], updated: [] };
+  const noteLeftOutOwner = (relation: Relation.IRelation) => {
+    const owners = relation.entityIds.filter((id) => id in (draft.appends ?? {}));
+    if (owners.length && owners.every((id) => leftOut.has(id))) {
+      changes.leftOutOwners = { ...changes.leftOutOwners, [relation.id]: owners[0] };
+    }
+  };
   for (const before of draft.storedRelations ?? []) {
     let after = current.get(before.id);
     const cloud = Relation.RelationRules[(after ?? before).type]?.cloudType;
@@ -368,6 +374,7 @@ export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges
     }
     if (!after) {
       changes.deleted.push(before);
+      noteLeftOutOwner(before);
       continue;
     }
     const stored = before as unknown as Record<string, unknown>;
@@ -378,6 +385,7 @@ export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges
     ) as Partial<Relation.IRelation>;
     if (Object.keys(changed).length) {
       changes.updated.push({ before, changes: changed });
+      noteLeftOutOwner(before);
     }
   }
   return changes;

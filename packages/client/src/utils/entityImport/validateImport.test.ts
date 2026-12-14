@@ -449,6 +449,41 @@ describe("validateImport appending to a stored entity", () => {
     expect(fresh.errors.map((error) => error.path)).toEqual(["data.parent"]);
   });
 
+  it("accepts an exported root territory and stored references with no resource at Review", async () => {
+    const root = {
+      ...existingEntity("T0", EntityEnums.Class.Territory),
+      labels: ["root"],
+      detail: "",
+      language: EntityEnums.Language.English,
+      notes: [],
+      references: [],
+      props: [],
+      updatedAt: "t1",
+      data: { parent: false, protocol: {} },
+    } as unknown as IEntity;
+    const withEmpty = {
+      ...stored,
+      references: [{ id: "ref1", resource: "", value: "" }],
+    } as unknown as IEntity;
+    const json = JSON.stringify([
+      { id: "T0", class: "T", labels: ["root"], detail: "new" },
+      {
+        id: "augustine",
+        class: "P",
+        labels: ["Augustine"],
+        references: [{ resource: "", value: "" }],
+      },
+    ]);
+
+    const { errors, plan } = await validateImport(
+      json,
+      contextWith([root, withEmpty, storedValue])
+    );
+
+    expect(errors).toEqual([]);
+    expect(Object.keys(plan!.appends).sort()).toEqual(["T0", "augustine"]);
+  });
+
   it("refuses an appended draft whose stored entity was deleted meanwhile", async () => {
     const { errors, plan } = await validateImport(
       JSON.stringify({ id: "augustine", class: "P", labels: ["Augustine"] }),
