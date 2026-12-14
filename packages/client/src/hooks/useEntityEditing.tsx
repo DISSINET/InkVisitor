@@ -77,6 +77,8 @@ export interface EntityEditing {
   // of writing it to the database; what needs a stored entity (templates,
   // copies of a dropped Value) stays off while createsEntities is false.
   createDraft?: (entity: IEntity) => void;
+  // entities not stored yet that suggesters offer beside the stored ones
+  drafts?: IEntity[];
   // given for an appended draft
   importMarks?: ImportMarks;
 }

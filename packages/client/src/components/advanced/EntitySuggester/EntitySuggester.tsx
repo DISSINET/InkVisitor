@@ -15,6 +15,7 @@ import {
 } from "@inkvisitor/shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STATEMENT_LABEL_NOT_RECOMMENDED, wildCardChar } from "Theme/constants";
+import { draftsNamed } from "./draftsNamed";
 import api from "api";
 import { Suggester, Button, IconWithTooltip } from "components";
 import { CEntity, InstTemplate } from "constructors";
@@ -206,7 +207,7 @@ const EntitySuggesterFull: React.FC<
 }) => {
   // where creating an entity would write too early (the JSON import's drafts),
   // no entity is created and no template is linked or instantiated
-  const { createsEntities, createDraft } = useEntityEditing();
+  const { createsEntities, createDraft, drafts } = useEntityEditing();
   const disableCreate = disableCreateProp || (!createsEntities && !createDraft);
   const disableTemplateInstantiation = disableTemplateInstantiationProp || !createsEntities;
   const disableTemplatesAccept = disableTemplatesAcceptProp || !createsEntities;
@@ -601,6 +602,28 @@ const EntitySuggesterFull: React.FC<
           },
     }));
 
+  // the drafts come first; an appended draft is listed as the drafts hold it,
+  // not as stored
+  const typedDrafts =
+    drafts && debouncedTyped.length > 1
+      ? draftsNamed(
+          drafts,
+          debouncedTyped,
+          selectedCategory === dropdownWildCard.value ? undefined : selectedCategory,
+          excludedEntityClasses,
+        )
+      : [];
+  const typedSuggestions = typedDrafts.length
+    ? [
+        ...filterSuggestionsInOrder(
+          typedDrafts.map((entity) => ({ ...entity, right: UserEnums.RoleMode.Write })),
+        ),
+        ...(suggestions ?? []).filter(
+          ({ entity }) => !typedDrafts.some((typedDraft) => typedDraft.id === entity.id),
+        ),
+      ]
+    : suggestions;
+
   const preRows =
     preSuggestions && filterSuggestions(getClassFilteredPreSuggestions(preSuggestions));
   // on an empty input the pre-suggestions follow the priority rows in one list,
@@ -611,7 +634,7 @@ const EntitySuggesterFull: React.FC<
     <>
       <Suggester
         isFetching={isFetchingStatement}
-        suggestions={listsPreRows ? preRows : suggestions || []}
+        suggestions={listsPreRows ? preRows : typedSuggestions || []}
         prioritySuggestions={priorityRows}
         preSuggestions={listsPreRows ? undefined : preRows}
         contextSuggestions={

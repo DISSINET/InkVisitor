@@ -142,9 +142,11 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
       createDraft: (entity: IEntity) => {
         onDraftChange((current) => addDraftEntity(current, entity));
       },
+      // a left-out draft is not imported, so nothing can point at it
+      drafts: draft.entities.filter((entity) => !leftOut.has(entity.id)),
       importMarks: selectedId ? importMarksOf(draft, selectedId) : undefined,
     }),
-    [writes, draftEntityIds, onDraftChange, draft, selectedId, tabs]
+    [writes, draftEntityIds, onDraftChange, draft, selectedId, tabs, leftOut]
   );
 
   const detail = useMemo(
