@@ -322,6 +322,16 @@ export const StyledDraftModeHint = styled.p`
   text-align: center;
 `;
 
+// sets the checkbox apart from the draft mode hint and from the buttons
+export const StyledOpenInDetail = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space[2]};
+  padding: ${({ theme }) => `0 ${theme.space[4]}`};
+  border: solid ${({ theme }) => theme.color["gray"]["400"]};
+  border-width: ${({ theme }) => `0 ${theme.borderWidth[1]}`};
+`;
+
 export const StyledHiddenFileInput = styled.input`
   display: none;
 `;

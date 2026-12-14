@@ -209,11 +209,16 @@ describe("EntityImportModal", () => {
     ]);
 
     const box = document.querySelector(
-      '[role="checkbox"][aria-label="open in Detail"]'
+      '[role="checkbox"][aria-label="Open in Detail after import"]'
     ) as HTMLElement;
     expect(box.getAttribute("aria-checked")).toBe("false");
+    expect(document.querySelector('input[type="number"]')).toBeNull();
     await act(async () => box.click());
     expect(box.getAttribute("aria-checked")).toBe("true");
+    // the count shows once the box is checked, capped by the entities that can open
+    const field = document.querySelector('input[type="number"]') as HTMLInputElement;
+    expect(field.value).toBe("1");
+    expect(field.max).toBe("1");
 
     await clickValidating("Import 2 entities");
     await act(afterPaint);

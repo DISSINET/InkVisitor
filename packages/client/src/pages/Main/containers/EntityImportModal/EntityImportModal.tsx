@@ -5,6 +5,7 @@ import {
   ButtonGroup,
   CancelButton,
   Checkbox,
+  Input,
   Modal,
   Submit,
   ModalContent,
@@ -62,6 +63,7 @@ import {
   StyledHint,
   StyledInputHint,
   StyledLoadArea,
+  StyledOpenInDetail,
   StyledDraftsStep,
   StyledProgress,
   StyledResult,
@@ -102,8 +104,8 @@ interface AppendRecord {
   undo: AppendUndo;
 }
 
-// how many imported entities Import opens in Detail when asked to
-const DETAIL_OPEN_COUNT = 10;
+// how many imported entities Import opens in Detail until another count is set
+const DEFAULT_DETAIL_OPEN_COUNT = 10;
 
 // the appended entities whose stored relations load at once
 const RELATION_LOADS_AT_ONCE = 5;
@@ -126,6 +128,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   const [step, setStep] = useState<Step>("input");
   const [text, setText] = useState("");
   const [openInDetail, setOpenInDetail] = useState(false);
+  // capped by the number of entities that can open
+  const [detailOpenChoice, setDetailOpenChoice] = useState(DEFAULT_DETAIL_OPEN_COUNT);
   const [isValidating, setIsValidating] = useState(false);
   const [inputErrors, setInputErrors] = useState<ImportIssue[]>([]);
   // the text Review last refused; Review stays off until it is changed
@@ -641,7 +645,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     included.filter((entity) => entity.class !== EntityEnums.Class.Value).length,
     maxTabCount
   );
-  const detailOpenCount = openInDetail ? Math.min(DETAIL_OPEN_COUNT, detailOpenMax) : 0;
+  const detailOpenCount = openInDetail ? Math.min(detailOpenChoice, detailOpenMax) : 0;
 
   return (
     <Modal
@@ -767,18 +771,36 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
               onClick={handleBackToJson}
             />
             <StyledDraftModeHint>
-              {
-                "Draft mode. Nothing is saved until Import; a new entity made in a suggester becomes a draft. The × on a row leaves its entity out until you bring it back."
-              }
+              {"Draft mode: nothing is saved until Import."}
+              <br />
+              {"× on a row leaves its entity out; a new entity from a suggester is a draft."}
             </StyledDraftModeHint>
             <ButtonGroup>
-              <Checkbox
-                label="open in Detail"
-                value={openInDetail && detailOpenMax > 0}
-                disabled={detailOpenMax === 0}
-                tooltipLabel={`Import opens up to ${DETAIL_OPEN_COUNT} of the imported entities in Detail; Values never open`}
-                onChangeFn={setOpenInDetail}
-              />
+              <StyledOpenInDetail>
+                <Checkbox
+                  label="Open in Detail after import"
+                  value={openInDetail && detailOpenMax > 0}
+                  disabled={detailOpenMax === 0}
+                  tooltipLabel={`Import opens this many of the imported entities in Detail, up to ${maxTabCount}; Values never open`}
+                  onChangeFn={setOpenInDetail}
+                />
+                {detailOpenCount > 0 && (
+                  <Input
+                    type="number"
+                    width={50}
+                    value={String(detailOpenCount)}
+                    min={1}
+                    max={detailOpenMax}
+                    changeOnType
+                    onChangeFn={(value) => {
+                      const count = Number(value);
+                      setDetailOpenChoice(
+                        Math.min(Math.max(1, Number.isFinite(count) ? count : 1), maxTabCount),
+                      );
+                    }}
+                  />
+                )}
+              </StyledOpenInDetail>
               <CancelButton onClick={handleClose} />
               <Button
                 label={`Import ${entityCount(draftCount)}`}
