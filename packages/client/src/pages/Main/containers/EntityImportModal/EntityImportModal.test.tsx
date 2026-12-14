@@ -257,6 +257,9 @@ describe("EntityImportModal", () => {
     expect(buttonNamed("undo append")).toBeUndefined();
     expect(buttonNamed("append to it")).toBeDefined();
     expect(document.body.textContent).toContain('no longer appended to "TEST dog"');
+    // the append and its undo are the user's actions, not notes of Review
+    expect(document.body.textContent).toContain("Your actions (2)");
+    expect(document.body.textContent).not.toContain("Notes on the import");
   });
 
   it("keeps the selection and the filter of the drafts through a conflict at Import", async () => {

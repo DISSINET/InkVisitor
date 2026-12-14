@@ -118,6 +118,7 @@ const Harness = () => {
       onRebase={() => {}}
       errors={[]}
       notes={[{ message: "a note" }]}
+      actions={[{ message: "an action" }]}
     />
   );
 };
@@ -212,6 +213,23 @@ describe("EntityImportDrafts", () => {
     });
 
     expect(latestDraft.entities[0].detail).toBe("edited in the draft");
+  });
+
+  it("opens and closes both lists of notes from either caret", async () => {
+    const toggle = (title: string) =>
+      [...container.querySelectorAll("button")].find((button) =>
+        button.textContent?.startsWith(title)
+      )!;
+    expect(text()).toContain("a note");
+    expect(text()).toContain("an action");
+
+    await act(async () => toggle("Your actions").click());
+    expect(text()).not.toContain("a note");
+    expect(text()).not.toContain("an action");
+
+    await act(async () => toggle("Notes on the import").click());
+    expect(text()).toContain("a note");
+    expect(text()).toContain("an action");
   });
 
   it("offers no candidate that another draft was appended to since the search", async () => {

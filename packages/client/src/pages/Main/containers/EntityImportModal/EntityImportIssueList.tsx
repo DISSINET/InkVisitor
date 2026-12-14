@@ -16,6 +16,9 @@ interface EntityImportIssueList {
   isError?: boolean;
   // the title, with the count, opens and closes the list
   collapsible?: boolean;
+  // given, the list is open or closed together with others
+  isExpanded?: boolean;
+  onToggle?: () => void;
   // given, an issue about one draft opens that draft
   onSelectEntity?: (entityId: string) => void;
   // given, an issue with a place in the input text jumps to it
@@ -27,10 +30,13 @@ export const EntityImportIssueList: React.FC<EntityImportIssueList> = ({
   issues,
   isError = false,
   collapsible = false,
+  isExpanded: isExpandedProp,
+  onToggle,
   onSelectEntity,
   onSelectOffset,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpandedOwn, setIsExpanded] = useState(true);
+  const isExpanded = isExpandedProp ?? isExpandedOwn;
 
   if (!issues.length) {
     return null;
@@ -39,7 +45,10 @@ export const EntityImportIssueList: React.FC<EntityImportIssueList> = ({
   return (
     <StyledIssueSection>
       {collapsible ? (
-        <StyledIssueToggle type="button" onClick={() => setIsExpanded((expanded) => !expanded)}>
+        <StyledIssueToggle
+          type="button"
+          onClick={onToggle ?? (() => setIsExpanded((expanded) => !expanded))}
+        >
           <EntityDetailExpandIcon isExpanded={isExpanded} />
           <StyledIssueTitle $error={isError}>{`${title} (${issues.length})`}</StyledIssueTitle>
         </StyledIssueToggle>

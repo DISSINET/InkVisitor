@@ -43,7 +43,7 @@ const GlobalStyle = createGlobalStyle<GlobalStyle>`
       scrollbar-color: ${({ theme }) => theme.color.gray[500]} transparent;
     }
   }
-  /* the transparent thumb border is the gap around a 7px thumb, and the track
+  /* the transparent thumb border is the gap around a 5px thumb, and the track
      margin keeps the thumb clear of the box ends */
   ::-webkit-scrollbar {
     width: ${SCROLLBAR_SIZE}px;

@@ -108,17 +108,6 @@ export const StyledDrafts = styled.div`
   min-height: 0;
 `;
 
-// a long list of errors or notes scrolls on its own, so Detail keeps its room
-export const StyledDraftIssues = styled.div`
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: ${({ theme }) => theme.space[2]};
-  max-height: ${({ theme }) => theme.space[40]};
-  margin-bottom: ${({ theme }) => theme.space[2]};
-  overflow: auto;
-`;
-
 export const StyledDraftDetail = styled.div`
   position: relative;
   flex: 1;
@@ -521,13 +510,25 @@ export const StyledAppendRowLabel = styled.span`
   color: ${({ theme }) => theme.color["greyer"]};
 `;
 
-// the drafts stay mounted while the import writes, so a conflict shows them
-// with the selection, viewed marks and filter they had
-export const StyledDraftsStep = styled.div<{ $hidden: boolean }>`
-  display: ${({ $hidden }) => ($hidden ? "none" : "contents")};
+// the database entities a new draft may duplicate, which the user should not miss
+export const StyledCandidatesLabel = styled(StyledAppendRowLabel)`
+  color: ${({ theme }) => theme.color["black"]};
 `;
 
+// the drafts stay mounted while the import writes, so a conflict shows them
+// with the selection, viewed marks and filter they had; the modal body has no
+// padding here, so the drafts sit closer to the header
+export const StyledDraftsStep = styled.div<{ $hidden: boolean }>`
+  display: ${({ $hidden }) => ($hidden ? "none" : "flex")};
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: ${({ theme }) => `${theme.space[3]} ${theme.space[5]} ${theme.space[6]}`};
+`;
+
+// the modal body has no padding while the import writes
 export const StyledProgress = styled.p`
+  padding: ${({ theme }) => `${theme.space[6]} ${theme.space[5]}`};
   font-size: ${({ theme }) => theme.fontSize["sm"]};
   color: ${({ theme }) => theme.color["black"]};
 `;
@@ -580,6 +581,41 @@ export const StyledIssueList = styled.ul`
   gap: ${({ theme }) => theme.space[1]};
   padding-left: ${({ theme }) => theme.space[4]};
   list-style: disc;
+`;
+
+// the errors above the two halves of notes; a long list scrolls under its
+// title, so Detail keeps its room
+export const StyledDraftIssues = styled.div`
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: ${({ theme }) => theme.space[2]};
+  max-height: ${({ theme }) => theme.space[40]};
+  margin-bottom: ${({ theme }) => theme.space[2]};
+
+  ${StyledIssueSection} {
+    min-height: 0;
+  }
+  ${StyledIssueList} {
+    min-height: 0;
+    overflow: auto;
+  }
+`;
+
+// two halves of equal width, an empty one kept
+export const StyledDraftNotes = styled.div`
+  display: flex;
+  flex: 1 1 auto;
+  gap: ${({ theme }) => theme.space[6]};
+  min-height: 0;
+
+  > * {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
 `;
 
 // an issue about one draft opens it

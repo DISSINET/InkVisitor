@@ -25,6 +25,7 @@ import {
   StyledDraftBody,
   StyledDraftDetail,
   StyledDraftIssues,
+  StyledDraftNotes,
   StyledDrafts,
 } from "./EntityImportModalStyles";
 
@@ -48,6 +49,8 @@ interface EntityImportDrafts {
   onRebase: (entityId: string) => void;
   errors: ImportIssue[];
   notes: ImportIssue[];
+  // what the user's appends, undos and moves onto the database version did
+  actions: ImportIssue[];
   // hidden while the import writes, kept mounted to keep its state
   isHidden?: boolean;
 }
@@ -68,6 +71,7 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
   onRebase,
   errors,
   notes,
+  actions,
   isHidden = false,
 }) => {
   const tabs = useMemo(() => tabEntities(draft), [draft]);
@@ -89,6 +93,9 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
   }, [tabs, selectedId]);
 
   const leftOut = useMemo(() => leftOutDrafts(draft), [draft]);
+  // the caret of either list of notes opens and closes both
+  const [notesExpanded, setNotesExpanded] = useState(true);
+  const toggleNotes = () => setNotesExpanded((expanded) => !expanded);
 
   // every draft opened in the Detail counts as reviewed
   const [reviewedIds, setReviewedIds] = useState(() => new Set<string>());
@@ -218,7 +225,7 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
   return (
     <EntityEditingContext.Provider value={editing}>
       <StyledDrafts>
-        {(errors.length > 0 || notes.length > 0) && (
+        {(errors.length > 0 || notes.length > 0 || actions.length > 0) && (
           <StyledDraftIssues>
             <EntityImportIssueList
               title="Invalid input, nothing was created"
@@ -226,11 +233,28 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
               isError
               onSelectEntity={setSelectedId}
             />
-            <EntityImportIssueList
-              title="Changes the import made to the input"
-              issues={notes}
-              collapsible
-            />
+            {(notes.length > 0 || actions.length > 0) && (
+              <StyledDraftNotes>
+                <div>
+                  <EntityImportIssueList
+                    title="Notes on the import"
+                    issues={notes}
+                    collapsible
+                    isExpanded={notesExpanded}
+                    onToggle={toggleNotes}
+                  />
+                </div>
+                <div>
+                  <EntityImportIssueList
+                    title="Your actions"
+                    issues={actions}
+                    collapsible
+                    isExpanded={notesExpanded}
+                    onToggle={toggleNotes}
+                  />
+                </div>
+              </StyledDraftNotes>
+            )}
           </StyledDraftIssues>
         )}
 

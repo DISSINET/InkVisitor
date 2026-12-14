@@ -153,7 +153,10 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       ),
       ...issues,
     ]);
+  // what Review changed in the input on its own
   const [draftNotes, setDraftNotes] = useState<ImportIssue[]>([]);
+  // what the user's appends, undos and moves onto the database version did
+  const [draftActions, setDraftActions] = useState<ImportIssue[]>([]);
   // every "append to it" still in the drafts, by stored id
   const [appendRecords, setAppendRecords] = useState<Record<string, AppendRecord>>({});
 
@@ -320,6 +323,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         validatedSnapshot.current = draftSnapshot(validatedDraft);
         setDraft(validatedDraft);
         setDraftNotes(result.notes);
+        setDraftActions([]);
         setDraftErrors([]);
         setStep("drafts");
       }
@@ -347,6 +351,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     setDraft(null);
     setDraftErrors([]);
     setDraftNotes([]);
+    setDraftActions([]);
     setAppendRecords({});
     setInputErrors([]);
     requestedIds.current.clear();
@@ -412,8 +417,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         [storedId]: { undo: appendUndoOf(draft, entityId, storedId) },
       }));
       replaceErrorsKeepingStale([]);
-      setDraftNotes((notes) => [
-        ...notes,
+      setDraftActions((actions) => [
+        ...actions,
         { label, message: `appended to "${storedLabel}" in the database` },
       ]);
       return true;
@@ -459,8 +464,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     setDraftErrors((errors) =>
       errors.filter((issue) => issue.stale && issue.entityId !== storedId),
     );
-    setDraftNotes((notes) => [
-      ...notes,
+    setDraftActions((actions) => [
+      ...actions,
       {
         label: record.undo.entity.labels[0],
         message: `no longer appended to "${storedLabel}"`,
@@ -504,8 +509,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
           currentDraft && withLoadedSince(rebased.draft, draft, currentDraft, entityId)
       );
       setDraftErrors(withoutStale);
-      setDraftNotes((notes) => [
-        ...notes,
+      setDraftActions((actions) => [
+        ...actions,
         { label, entityId, message: "moved onto its current database version" },
         ...rebased.notes.map((message) => ({ label, entityId, message })),
       ]);
@@ -669,7 +674,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       />
       {/* only a scrolling body shrinks below its content, so the Detail of the
           drafts fits the window instead of pushing the footer out of it */}
-      <ModalContent column enableScroll>
+      {/* the drafts stay mounted while writing, so the body keeps its shape */}
+      <ModalContent column enableScroll noPadding={step === "drafts" || isWriting}>
         {step === "input" && (
           <StyledStep>
             <StyledLoadArea type="button" onClick={() => fileInputRef.current?.click()}>
@@ -715,6 +721,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
               onRebase={handleRebase}
               errors={draftErrors}
               notes={draftNotes}
+              actions={draftActions}
               isHidden={isWriting}
             />
           </StyledDraftsStep>

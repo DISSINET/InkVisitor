@@ -5,11 +5,11 @@ import { squircle } from "Theme/squircle";
 
 /**
  * Defined before viewport so the parent can target it on hover. Drawn like the
- * app's native scrollbar thumb: 7px wide in the 11px strip, fully round.
+ * app's native scrollbar thumb: 5px wide in the 9px strip, fully round.
  */
 export const StyledScrollerCursor = styled.div`
   position: absolute;
-  width: 7px;
+  width: 5px;
   left: 50%;
   transform: translateX(-50%);
   border-radius: ${({ theme }) => theme.borderRadius.full};
@@ -26,7 +26,7 @@ export const StyledScrollerCursor = styled.div`
 export const StyledScrollerViewport = styled.div`
   position: relative;
   width: ${SCROLLBAR_SIZE}px;
-  margin: 5px 0 5px 5px;
+  margin: 5px 0 5px 7px;
 
   /* transition: background-color 0.3s ease; */
   /* &:hover {

@@ -17,6 +17,7 @@ import {
   StyledAppendPanel,
   StyledAppendRow,
   StyledAppendRowLabel,
+  StyledCandidatesLabel,
   StyledAppendSection,
   StyledAppendSoftWarning,
   StyledAppendStale,
@@ -206,7 +207,7 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
       )}
       {candidates && candidates.length > 0 && (
         <StyledAppendSection>
-          <StyledAppendRowLabel>{"Possibly already in the database:"}</StyledAppendRowLabel>
+          <StyledCandidatesLabel>{"Possibly already in the database:"}</StyledCandidatesLabel>
           {candidates.map((candidate) => (
             <StyledAppendRow key={candidate.id} $noWrap>
               <StyledAppendTag>
