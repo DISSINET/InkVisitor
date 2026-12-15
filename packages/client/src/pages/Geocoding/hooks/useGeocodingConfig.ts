@@ -4,9 +4,8 @@ import {
   IGeocodingContextWeights,
   IGeocodingRoles,
   IGeocodingSettings,
+  normalizeGeocodingRoles,
   defaultGeocodingContext,
-  emptyGeocodingRoles,
-  normalizePlaceTypes,
 } from "@inkvisitor/shared/types/geocoding";
 import { useQuery } from "@tanstack/react-query";
 import api from "api";
@@ -43,6 +42,11 @@ export interface ResolvedGeocodingConfig {
   /** Role names still unassigned, for a message that says what is missing. */
   missingRoles: string[];
   isLoading: boolean;
+  /**
+   * True once the settings row has answered, row or no row. Unlike `isLoading`
+   * it never goes back to false, so a refetch cannot unmount what waited on it.
+   */
+  isSettingsLoaded: boolean;
 }
 
 /**
@@ -103,7 +107,11 @@ export const unionSources = (...layers: (string[] | undefined)[]): string[] =>
   Array.from(new Set(layers.flatMap((layer) => layer ?? []))).sort();
 
 export const useGeocodingConfig = (): ResolvedGeocodingConfig => {
-  const { data: stored, isFetching: loadingSettings } = useQuery({
+  const {
+    data: stored,
+    isFetching: loadingSettings,
+    isPending: settingsPending,
+  } = useQuery({
     queryKey: ["geocoding-settings"],
     queryFn: async () => {
       const response = await api.settingGet(GEOCODING_SETTINGS_KEY, {
@@ -120,20 +128,21 @@ export const useGeocodingConfig = (): ResolvedGeocodingConfig => {
   // there reaches this without a second fetch
   const { data: user, isFetching: loadingUser } = useUserQuery();
 
+  // the roles and the project's context come from the settings row alone, so a
+  // refetch of the user, which every context save and window focus starts,
+  // leaves them and everything derived from them as they are
+  const { roles, projectContext } = useMemo(
+    () => ({
+      roles: normalizeGeocodingRoles(stored?.roles),
+      projectContext: layerGeocodingContext<IGeocodingContext>(
+        defaultGeocodingContext(),
+        stored?.context && withListFields(stored.context),
+      ),
+    }),
+    [stored],
+  );
+
   return useMemo(() => {
-    const roles: IGeocodingRoles = {
-      ...emptyGeocodingRoles(),
-      ...(stored?.roles || {}),
-      // a row from before the list existed holds a map, which this turns into
-      // the default list with its Concepts
-      placeTypes: normalizePlaceTypes(stored?.roles?.placeTypes),
-    };
-
-    const projectContext = layerGeocodingContext<IGeocodingContext>(
-      defaultGeocodingContext(),
-      stored?.context && withListFields(stored.context),
-    );
-
     const personal = user?.options?.geocoding?.context;
     const context: IGeocodingContext = {
       ...layerGeocodingContext<IGeocodingContext>(
@@ -158,6 +167,7 @@ export const useGeocodingConfig = (): ResolvedGeocodingConfig => {
       isConfigured: !!roles.geometry,
       missingRoles,
       isLoading: loadingSettings || loadingUser,
+      isSettingsLoaded: !settingsPending,
     };
-  }, [stored, user, loadingSettings, loadingUser]);
+  }, [roles, projectContext, user, loadingSettings, loadingUser, settingsPending]);
 };

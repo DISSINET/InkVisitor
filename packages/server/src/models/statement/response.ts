@@ -2,6 +2,7 @@ import { EntityEnums, RelationEnums, UserEnums } from "@inkvisitor/shared/enums"
 import {
   IAction,
   IConcept,
+  IDocumentMeta,
   IEntity,
   IResponseStatement,
   IStatement,
@@ -15,7 +16,6 @@ import {
 
 import { ActionEntity } from "@models/action/action";
 import Relation from "@models/relation/relation";
-import Classification from "@models/relation/classification";
 import { findEntityById, getEntitiesByIds } from "@service/shorthands";
 import treeCache from "@service/treeCache";
 import { WarningTypeEnums } from "@inkvisitor/shared/enums";
@@ -26,6 +26,8 @@ import { ITerritoryValidation } from "@inkvisitor/shared/types/territory";
 import { Conn } from "@service/storage";
 import { IRequest } from "src/custom_typings/request";
 import Entity from "../entity/entity";
+import { AnchorsNode } from "@models/document/anchors";
+import { NEARBY_SUGGESTIONS_LIMIT } from "@inkvisitor/shared/constants";
 import { getEntityClass } from "@models/factory";
 import { PositionRules } from "./PositionRules";
 import Statement from "./statement";
@@ -34,12 +36,15 @@ import { ISetting } from "@inkvisitor/shared/types/settings";
 import { ValidationExpansionMap } from "../entity/validation-expansion";
 import { buildValidationExpansionMap } from "../entity/validation-expansion-load";
 
+const ANCHORED_NEARBY_BATCH = 100;
+
 export class ResponseStatement extends Statement implements IResponseStatement {
   entities: { [key: string]: IEntity };
   right: UserEnums.RoleMode = UserEnums.RoleMode.Read;
   warnings: IWarning[];
   usedInDocuments: IResponseUsedInDocument[];
   anchorTexts?: string[];
+  anchoredNearby?: IEntity[];
 
   constructor(entity: IStatement) {
     super(entity);
@@ -48,22 +53,79 @@ export class ResponseStatement extends Statement implements IResponseStatement {
     this.usedInDocuments = [];
   }
 
-  async prepare(req: IRequest, settings?: ISetting[]) {
+  /**
+   * @param options.anchoredNearby fills `anchoredNearby`, which only the Editor
+   * reads; a territory response leaves it out, so its statements stay lean
+   */
+  async prepare(req: IRequest, settings?: ISetting[], options?: { anchoredNearby?: boolean }) {
     this.right = this.getUserRoleMode(req.getUserOrFail());
-    this.usedInDocuments = await this.findUsedInDocuments(req.db.connection);
+    // the anchors tree of a document can run to megabytes, so the documents
+    // are read once for everything derived from them
+    const documents = await this.findAnchoringDocuments(req.db.connection);
+    const [usedInDocuments, anchoredNearby] = await Promise.all([
+      this.findUsedInDocuments(req.db.connection, documents),
+      options?.anchoredNearby ? this.findAnchoredNearby(req.db.connection, documents) : [],
+    ]);
+    this.usedInDocuments = usedInDocuments;
+    if (anchoredNearby.length) {
+      this.anchoredNearby = anchoredNearby;
+    }
     // Display-friendly mirror of the statement's own anchor spans (see
     // IResponseStatement.anchorTexts); derived from the already-loaded documents.
-    const anchorTexts = this.usedInDocuments
-      .map((d) => d.anchorText)
-      .filter((t) => t);
-    if (anchorTexts.length) {
-      this.anchorTexts = anchorTexts;
+    const anchorTexts = new Set(
+      this.usedInDocuments.map((d) => d.anchorText.trim()).filter((t) => t)
+    );
+    if (anchorTexts.size) {
+      this.anchorTexts = [...anchorTexts];
     }
 
     await this.prepareEntities(req.db.connection);
     if (!this.isTemplate) {
       this.warnings = await this.getWarnings(req, settings);
     }
+  }
+
+  /**
+   * The entities anchored around the statement in its documents, closest
+   * first (see AnchorsNode.collectAnchoredNearby) and those the statement
+   * already uses last, at most
+   * NEARBY_SUGGESTIONS_LIMIT of each class. Discouraged entities cannot be
+   * picked in a suggester, so they are left out before the cap. They are
+   * loaded a batch at a time, as a document can anchor thousands of entities
+   * and the first batch usually fills every class.
+   */
+  async findAnchoredNearby(conn: Conn, documents: IDocumentMeta[]): Promise<IEntity[]> {
+    // an entity the statement already uses is the least likely next pick
+    const used = new Set(this.getEntitiesIds());
+    const anchored = AnchorsNode.collectAnchoredNearby(
+      documents.map((document) => document.anchors || []),
+      this.id
+    );
+    const nearby = [
+      ...anchored.filter((node) => !used.has(node.id)),
+      ...anchored.filter((node) => used.has(node.id)),
+    ];
+    const picked: IEntity[] = [];
+    const perClass = new Map<EntityEnums.Class, number>();
+    const isFull = (entityClass: EntityEnums.Class) =>
+      (perClass.get(entityClass) || 0) >= NEARBY_SUGGESTIONS_LIMIT;
+
+    for (let i = 0; i < nearby.length; i += ANCHORED_NEARBY_BATCH) {
+      const ids = nearby
+        .slice(i, i + ANCHORED_NEARBY_BATCH)
+        .filter((node) => !isFull(node.class))
+        .map((node) => node.id);
+      if (!ids.length) {
+        continue;
+      }
+      for (const entity of await Entity.findEntitiesByIds(conn, ids)) {
+        if (entity.status !== EntityEnums.Status.Discouraged && !isFull(entity.class)) {
+          picked.push(entity);
+          perClass.set(entity.class, (perClass.get(entity.class) || 0) + 1);
+        }
+      }
+    }
+    return picked;
   }
 
   /**
@@ -122,8 +184,12 @@ export class ResponseStatement extends Statement implements IResponseStatement {
     );
 
     // stamp document anchor spans onto statement entities so tags can show
-    // them as labels (response-only field, see IEntity.anchorTexts)
-    await Entity.applyAnchorTexts(db, this.entities);
+    // them as labels (response-only field, see IEntity.anchorTexts); the
+    // statements anchored nearby share the one document read
+    await Entity.applyAnchorTexts(db, [
+      ...Object.values(this.entities),
+      ...(this.anchoredNearby ?? []),
+    ]);
   }
 
   /**
@@ -241,7 +307,8 @@ export class ResponseStatement extends Statement implements IResponseStatement {
   async getTValidationWarnings(
     req: IRequest,
     preloadedSettings?: ISetting[],
-    preloadedExpansions?: ValidationExpansionMap
+    preloadedExpansions?: ValidationExpansionMap,
+    preloadedTies?: ValidationTiesMap
   ): Promise<IWarning[]> {
     let warnings: IWarning[] = [];
 
@@ -308,64 +375,47 @@ export class ResponseStatement extends Statement implements IResponseStatement {
         : new Map<string, string[]>());
 
     // prepare entities
+    const checkedEntities: IEntity[] = [];
     for (const ei in allEntities) {
       const entityId = allEntities[ei];
       if (entityId) {
         // obtainEntity is kept even when there are no validations: it has the
         // side effect of populating this.entities (notably the statement's own
         // id) which is part of the serialized response. Only the relation /
-        // entity fetches that feed getTBasedWarnings are skipped below.
+        // entity fetches that feed getTBasedWarnings are skipped.
         const entityData = await this.obtainEntity(entityId, req);
 
         if (entityData?.id === entityId) {
-          if (!hasActiveValidations) {
-            continue;
-          }
-
-          // the concrete class, not the base one: a Territory's parent lives in
-          // data, which only its own model keeps, and the SOE condition reads it
-          const entity = getEntityClass(entityData);
-
-          const classificationRels =
-            await Classification.getClassificationForwardConnections(
-              req.db.connection,
-              entityId,
-              entity.class,
-              1,
-              0
-            );
-          const soeRels = await Relation.findForEntities(
-            req.db.connection,
-            [entity.id],
-            RelationEnums.Type.SuperordinateEntity,
-            0
-          );
-
-          const classificationEs: IConcept[] = await getEntitiesByIds<IConcept>(
-            req.db.connection,
-            classificationRels.map((c) => c.entityIds[1])
-          );
-
-          const soeEs = await getEntitiesByIds<IEntity>(
-            req.db.connection,
-            soeRels.map((s) => s.entityIds[1])
-          );
-          const propValueEs = await getEntitiesByIds<IEntity>(
-            req.db.connection,
-            Entity.extractIdsFromProps(entity.props, [PropSpecKind.VALUE])
-          );
-          const eWarnings = entity.getTBasedWarnings(
-            territoryEs,
-            classificationEs,
-            soeEs,
-            propValueEs,
-            settings,
-            expansions
-          );
-          if (eWarnings.length) {
-            warnings = warnings.concat(eWarnings);
-          }
+          checkedEntities.push(entityData);
         }
+      }
+    }
+
+    if (!hasActiveValidations) {
+      return warnings;
+    }
+
+    const missing = checkedEntities.filter((e) => !preloadedTies?.has(e.id));
+    const ties = new Map([
+      ...(preloadedTies ?? []),
+      ...(missing.length ? await loadValidationTies(req.db.connection, missing) : []),
+    ]);
+
+    for (const entityData of checkedEntities) {
+      // the concrete class, not the base one: a Territory's parent lives in
+      // data, which only its own model keeps, and the SOE condition reads it
+      const entity = getEntityClass(entityData);
+      const { classifications, soes, propValues } = ties.get(entity.id)!;
+      const eWarnings = entity.getTBasedWarnings(
+        territoryEs,
+        classifications,
+        soes,
+        propValues,
+        settings,
+        expansions
+      );
+      if (eWarnings.length) {
+        warnings = warnings.concat(eWarnings);
       }
     }
 
@@ -494,7 +544,8 @@ export class ResponseStatement extends Statement implements IResponseStatement {
   async getWarnings(
     req: IRequest,
     preloadedSettings?: ISetting[],
-    preloadedExpansions?: ValidationExpansionMap
+    preloadedExpansions?: ValidationExpansionMap,
+    preloadedTies?: ValidationTiesMap
   ): Promise<IWarning[]> {
     const settings = preloadedSettings ?? await Setting.getSettingsAll(req.db.connection);
 
@@ -506,7 +557,8 @@ export class ResponseStatement extends Statement implements IResponseStatement {
     const tbasedWarnings = await this.getTValidationWarnings(
       req,
       settings,
-      preloadedExpansions
+      preloadedExpansions,
+      preloadedTies
     );
     warnings = warnings.concat(tbasedWarnings);
 
@@ -529,4 +581,77 @@ export class ResponseStatement extends Statement implements IResponseStatement {
 
     return warnings;
   }
+}
+
+/** what a territory validation checks an entity against, beyond the entity itself */
+export interface IValidationTies {
+  classifications: IConcept[];
+  soes: IEntity[];
+  propValues: IEntity[];
+}
+
+export type ValidationTiesMap = Map<string, IValidationTies>;
+
+/**
+ * The validation ties of every given entity, keyed by its id: the entities it
+ * is classified as, its superordinate entities and the values of its props,
+ * each list holding the stored entities only. Two relation queries and one
+ * entity query serve any number of entities.
+ */
+export async function loadValidationTies(
+  conn: Conn,
+  entities: IEntity[]
+): Promise<ValidationTiesMap> {
+  const [classificationRels, soeRels] = await Promise.all([
+    Relation.findForEntities(
+      conn,
+      entities
+        .filter((e) => EntityEnums.PLOGESTRBV.includes(e.class))
+        .map((e) => e.id),
+      RelationEnums.Type.Classification,
+      0
+    ),
+    Relation.findForEntities(
+      conn,
+      entities.map((e) => e.id),
+      RelationEnums.Type.SuperordinateEntity,
+      0
+    ),
+  ]);
+
+  // relation targets per source entity, a forward relation holding its
+  // source at entityIds[0]
+  const targetsOf = (rels: { entityIds: string[] }[]) => {
+    const out = new Map<string, string[]>();
+    for (const r of rels) {
+      out.set(r.entityIds[0], [...(out.get(r.entityIds[0]) ?? []), r.entityIds[1]]);
+    }
+    return out;
+  };
+  const classificationIds = targetsOf(classificationRels);
+  const soeIds = targetsOf(soeRels);
+  const propValueIds = new Map(
+    entities.map((e) => [e.id, Entity.extractIdsFromProps(e.props, [PropSpecKind.VALUE])])
+  );
+
+  const wanted = new Set<string>();
+  for (const ids of [classificationIds, soeIds, propValueIds]) {
+    ids.forEach((targets) => targets.forEach((id) => wanted.add(id)));
+  }
+  const stored = new Map(
+    (await getEntitiesByIds<IEntity>(conn, [...wanted])).map((e) => [e.id, e])
+  );
+  const resolve = <T extends IEntity>(ids: string[] = []): T[] =>
+    [...new Set(ids)].filter((id) => stored.has(id)).map((id) => stored.get(id) as T);
+
+  return new Map(
+    entities.map((e) => [
+      e.id,
+      {
+        classifications: resolve<IConcept>(classificationIds.get(e.id)),
+        soes: resolve(soeIds.get(e.id)),
+        propValues: resolve(propValueIds.get(e.id)),
+      },
+    ])
+  );
 }

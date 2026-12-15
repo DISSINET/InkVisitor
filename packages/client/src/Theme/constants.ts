@@ -8,6 +8,10 @@ export const wildCardChar = "*";
 export const rootTerritoryId = "T0";
 export const excludedSuggesterEntities = [EntityEnums.Class.Value];
 export const scrollOverscanCount = 10;
+// thickness of every scrollbar the global style draws in Chrome and Safari
+export const SCROLLBAR_SIZE = 9;
+// the statement editor's scroller, which a dragged row scrolls to its table
+export const STATEMENT_EDITOR_SCROLLER_ID = "statement-editor-scroller";
 
 // layout
 export const heightHeader = 70;
@@ -78,7 +82,13 @@ export const COLLAPSED_TABLE_WIDTH = 130;
 export const maxTabCount = 100;
 export const maxTooltipTreeForks = 2;
 export const maxTooltipMultiRelations = 5;
-export const maxTooltipAnchors = 8;
+export const maxTooltipAnchors = 5;
+// up to this many distinct anchor texts each one shows tooltipAnchorLines,
+// above it tooltipAnchorLinesCompact
+export const maxLongTooltipAnchors = 3;
+export const tooltipAnchorLines = 5;
+export const tooltipAnchorLinesCompact = 3;
+export const statementAnchorsPerPage = 5;
 
 export const tooltipLabelSeparator = " • ";
 

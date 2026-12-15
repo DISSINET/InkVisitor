@@ -79,6 +79,11 @@ interface EntityTag {
   /** Leaves the browser's own menu in place on right click. */
   disableContextMenu?: boolean;
   tooltipPosition?: Placement;
+  /**
+   * The pointer goes through the tooltip to what lies under it. For a tag in a
+   * list of choices, whose tooltip falls over the next one.
+   */
+  tooltipPassThrough?: boolean;
   updateOrderFn?: (item: EntityDragItem) => void;
   lvl?: number;
   statementsCount?: number;
@@ -110,13 +115,14 @@ const EntityTagInner: React.FC<EntityTag> = ({
   index,
   moveFn,
   isSelected,
-  disableTooltip: disableTooltipProp = false,
+  disableTooltip = false,
   disableDrag: disableDragProp = false,
   entityIsReadOnly,
   disableDoubleClick: disableDoubleClickProp = false,
   disableCopyToClipboard = false,
   disableContextMenu: disableContextMenuProp = false,
   tooltipPosition,
+  tooltipPassThrough,
   updateOrderFn,
   lvl,
   statementsCount,
@@ -131,12 +137,13 @@ const EntityTagInner: React.FC<EntityTag> = ({
   isEquivalent = false,
   isSubordinate = false,
 }) => {
-  // An unstored entity has no tooltip to fetch and nothing to drag or act on
-  // from its menu; where Detail offers no stored-entity features (the JSON
-  // import's modal) a double click would open Detail behind it.
+  // An unstored entity's tooltip shows only what the entity holds, as there is
+  // nothing to fetch, and it has nothing to drag or act on from its menu;
+  // where Detail offers no stored-entity features (the JSON import's modal) a
+  // double click would open Detail behind it.
   const editing = useEntityEditing();
   const isUnstored = editing.unstoredEntityIds.has(entity.id);
-  const disableTooltip = disableTooltipProp || isUnstored;
+  const isNotImported = editing.notImportedIds?.has(entity.id) ?? false;
   const disableDrag = disableDragProp || isUnstored;
   const disableDoubleClick = disableDoubleClickProp || !editing.offersStoredEntityFeatures;
   const disableContextMenu = disableContextMenuProp || isUnstored;
@@ -280,6 +287,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
           $isFavorited={isFavorited ?? false}
           $hasDocument={hasDocument}
           $isItalic={isFirstLabelEmpty(entity.labels)}
+          $struck={isNotImported}
         >
           {entityLabel}
         </StyledLabel>
@@ -302,6 +310,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
     showOnly,
     fullWidth,
     tagMaxWidth,
+    isNotImported,
   ]);
 
   const draggedEntity: DraggedEntityReduxItem = useAppSelector((state) => state.draggedEntity);
@@ -383,7 +392,7 @@ const EntityTagInner: React.FC<EntityTag> = ({
   );
 
   return (
-    <StyledEntityTagWrap>
+    <StyledEntityTagWrap $notImported={isNotImported}>
       {tagHovered && !disableTooltip && !contextMenuPosition && (
         <EntityTooltip
           entityId={entity.id}
@@ -405,10 +414,13 @@ const EntityTagInner: React.FC<EntityTag> = ({
           partOfSpeech={entity.data.pos}
           itemsCount={statementsCount}
           position={tooltipPosition}
+          passThrough={tooltipPassThrough}
           disabled={(button !== null && (buttonHovered || elvlHovered)) || Boolean(isDragging)}
           tagHovered={tagHovered}
           referenceElement={referenceEl.current}
           customTooltipAttributes={customTooltipAttributes}
+          skipFetch={isUnstored}
+          note={isNotImported ? "not imported: left out of the import" : undefined}
         />
       )}
       <Tag
@@ -425,6 +437,11 @@ const EntityTagInner: React.FC<EntityTag> = ({
           setClickedOnce(false);
           if (onDoubleClickOverride) {
             onDoubleClickOverride(e);
+            return;
+          }
+          // a tag set to ignore double clicks opens no draft either
+          if (isUnstored && editing.openUnstored && !disableDoubleClickProp) {
+            editing.openUnstored(entity.id);
             return;
           }
           if (!disableDoubleClick) {
@@ -462,7 +479,7 @@ const EntityTagComponent: React.FC<EntityTag> = (props) => {
   return <EntityTagInner {...props} />;
 };
 
-function areEntityTagsEqual(
+export function areEntityTagsEqual(
   prev: Readonly<React.ComponentProps<typeof EntityTagComponent>>,
   next: Readonly<React.ComponentProps<typeof EntityTagComponent>>,
 ) {
@@ -474,7 +491,9 @@ function areEntityTagsEqual(
   if (prev.isSubordinate !== next.isSubordinate) return false;
   if (prev.showOnly !== next.showOnly) return false;
   if (prev.fullWidth !== next.fullWidth) return false;
+  if (prev.tagMaxWidth !== next.tagMaxWidth) return false;
   if (prev.disableTooltip !== next.disableTooltip) return false;
+  if (prev.tooltipPassThrough !== next.tooltipPassThrough) return false;
   if (prev.disableDoubleClick !== next.disableDoubleClick) return false;
   if (prev.disableContextMenu !== next.disableContextMenu) return false;
   if (prev.onDoubleClick !== next.onDoubleClick) return false;

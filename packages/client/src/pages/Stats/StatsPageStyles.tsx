@@ -54,14 +54,17 @@ export const StyledDocumentsLayout = styled.div`
   min-height: 0;
   overflow: hidden;
 `;
+// the chart row keeps 25rem: its legend is drawn inside the chart's height and
+// wraps to several rows with many users, so a shorter chart leaves the bars no
+// room; with the table's 15rem, a lower page scrolls
 export const StyledEntitiesLayout = styled.div`
   display: grid;
-  grid-template-rows: auto auto 1fr 1fr;
+  grid-template-rows: auto auto minmax(25rem, 1fr) minmax(15rem, 1fr);
   gap: 1rem;
   width: 100%;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
 `;
 
 export const StyledFieldGroup = styled.div`
@@ -191,6 +194,18 @@ export const StyledResultsTable = styled.div`
 export const StyledHeading = styled.h1`
   color: ${({ theme }) => theme.color["primary"]};
 `;
+export const StyledDocumentHeader = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+`;
+export const StyledDocumentFilters = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: 2rem;
+  row-gap: 0.5rem;
+`;
 export const StyledDocumentRow = styled.div`
   display: flex;
   justify-content: space-between;
@@ -254,9 +269,12 @@ export const StyledDocumentChangesOverflow = styled.span`
   font-size: ${({ theme }) => theme.fontSize.xs};
   font-style: italic;
 `;
+// an id stays on one line and is cut with an ellipsis when the row is narrow
 export const StyledDocumentChangeFallback = styled.span`
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: ${({ theme }) => `${theme.space[1]} ${theme.space[2]}`};
   border-radius: ${({ theme }) => theme.borderRadius.sm};
   border: ${({ theme }) => `1px solid ${theme.color.gray[400]}`};

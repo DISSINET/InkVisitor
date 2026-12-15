@@ -13,6 +13,7 @@ export const pool = new DbPool(poolOptions);
 // A separate, smaller pool decouples session I/O from request I/O entirely.
 export const sessionPool = new DbPool({
   ...poolOptions,
+  name: "session",
   max: parseInt(process.env.SESSION_POOL_CONNECTIONS || "", 10) || 5,
 });
 

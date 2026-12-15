@@ -97,7 +97,7 @@ describe("normalizeEntities", () => {
     expect(paths(notes)).toEqual(["createdAt", "updatedAt"]);
   });
 
-  it("rejects template fields that carry a value and notes empty ones", () => {
+  it("rejects template fields that carry a value and drops empty ones silently", () => {
     const rejected = normalizeOne({
       class: "C",
       labels: ["dog"],
@@ -114,7 +114,7 @@ describe("normalizeEntities", () => {
       templateData: {},
     });
     expect(ignored.errors).toEqual([]);
-    expect(paths(ignored.notes)).toEqual(["isTemplate", "usedTemplate", "templateData"]);
+    expect(ignored.notes).toEqual([]);
 
     // database rows also store "not a template" as 0 or ""
     expect(normalizeOne({ class: "C", labels: ["dog"], isTemplate: 0 }).errors).toEqual([]);
@@ -261,6 +261,21 @@ describe("normalizeEntities", () => {
     expect(entity.references[1]).toMatchObject({ resource: "r-id", value: "" });
   });
 
+  it("gives the actant classes but Value a definite logical type unless the input sets one", () => {
+    for (const entityClass of ["P", "B", "E", "G", "L", "O"]) {
+      expect(normalizeOne({ class: entityClass, labels: ["d"] }).entity.data).toEqual({
+        logicalType: EntityEnums.LogicalType.Definite,
+      });
+    }
+    expect(normalizeOne({ class: "V", labels: ["d"] }).entity.data).toEqual({});
+    expect(
+      normalizeOne({ class: "V", labels: ["d"], data: { logicalType: "2" } }).entity.data
+    ).toEqual({ logicalType: EntityEnums.LogicalType.Indefinite });
+    expect(
+      normalizeOne({ class: "G", labels: ["d"], data: { logicalType: "4" } }).entity.data
+    ).toEqual({ logicalType: EntityEnums.LogicalType.Generic });
+  });
+
   it("checks class data", () => {
     expect(paths(normalizeOne({ class: "C", labels: ["d"], data: { pos: "x" } }).errors)).toEqual([
       "data.pos",
@@ -322,7 +337,7 @@ describe("normalizeEntities", () => {
     ]);
   });
 
-  it("drops the fields the Detail view adds to an entity, with one note", () => {
+  it("drops the fields the Detail view adds to an entity silently", () => {
     const { errors, notes } = normalizeOne({
       class: "C",
       labels: ["dog"],
@@ -333,6 +348,6 @@ describe("normalizeEntities", () => {
     });
 
     expect(errors).toEqual([]);
-    expect(notes.map((note) => note.path)).toEqual(["usedInStatements, warnings, entities, right"]);
+    expect(notes).toEqual([]);
   });
 });

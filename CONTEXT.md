@@ -229,6 +229,10 @@ The anchor of a territory around the text it covers. It declares that the docume
 **Span**:
 The stretch of text an anchor covers.
 
+**Broken anchor** (asymmetrical anchor):
+An anchor tag missing its opening or its closing tag. The UI says "broken anchor"; "asymmetrical" names which tag is left: an asymmetrical opening has no closing tag, an asymmetrical closing has no opening tag.
+_Avoid_: orphaned anchor ("orphaned" is kept for a child that lost its parent)
+
 **Multianchor**:
 One entity anchored to several separate spans, displayed together.
 
@@ -237,6 +241,16 @@ The Annotator workflow of stepping through the text, or through search hits, and
 
 **Statement label**:
 A statement's own text field, deprecated in favor of anchoring. When a statement has no label, the text of its anchor span shows in its place as a pseudo-label.
+
+## Geocoding
+
+**Location type**:
+One of the place categories a project uses for its Locations ("settlement", "fortress"), each assigned a Concept in the global geocoding settings. A Location has a location type by being classified under that Concept or under one of its subclasses or synonyms, and it can have several.
+_Avoid_: kind of place, engine type
+
+**Gazetteer location type**:
+One of the fourteen general place categories the gazetteers (the external geographic name indexes the geocoder searches, such as GeoNames) use. Each location type is mapped onto one of them, which is how the category a gazetteer gives a suggestion finds the project's own location types.
+_Avoid_: engine type, and location type alone (that is the project's own list)
 
 ## Screens
 
@@ -262,6 +276,10 @@ The basic search for entities by label, UUID, entity type, and filters.
 
 **Explorer** (Query page):
 The query builder: a graph of nodes (entities or conditions) connected by edges (such as "used in statements under T" or "has relation"), with result columns and batch operations. Saved queries are private to their author unless an admin or owner shares them.
+
+**Selected entity**:
+The entity picked in an Explorer node's suggester.
+_Avoid_: pinned entity
 
 **Suggester**:
 The input that looks up entities by label or UUID and offers matches to pick or drop in.

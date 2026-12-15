@@ -12,8 +12,14 @@ import {
   StyledControlGroup,
   StyledTableControl,
 } from "./ExplorerTable/ExplorerTableStyles";
-import { BatchAction, batchOptions, restrictedBatchActions } from "./ExplorerTable/types";
+import {
+  BatchAction,
+  batchOptions,
+  ownerOnlyBatchActions,
+  restrictedBatchActions,
+} from "./ExplorerTable/types";
 import { ButtonSize } from "types";
+import { IcoExchange } from "Theme/icons";
 
 /** Row-selection + batch-action controls. Only meaningful for the table view
  * (the stats view has no row selection), so this block is optional. */
@@ -23,12 +29,17 @@ export interface ExplorerSelectionControls {
   hasPartialSelection: boolean;
   rowsTotal: number;
   onAllRowsSelect: (checked: boolean) => void;
+  onInvertSelection: () => void;
   setRowLastClicked: (value: number) => void;
   batchActionSelected: BatchAction;
   setBatchActionSelected: (value: BatchAction) => void;
   onApplyBatchAction: () => void;
   /** When false, data-mutating batch actions (add metaprop / reference / relation) are hidden. */
   canBatchEdit?: boolean;
+  /** When false, owner-only batch actions (export as json) are hidden. */
+  isOwner?: boolean;
+  /** True while an export is being prepared on the server. */
+  isExporting?: boolean;
 }
 
 /** New-column toggle. Table view only (the stats view has no columns). */
@@ -68,8 +79,6 @@ const ExplorerControlBar: React.FC<ExplorerControlBarProps> = ({
       <Checkbox
         value={sel.isAllCurrentSelected}
         indeterminate={!sel.isAllCurrentSelected && hasAnySelection}
-        color="primary"
-        noFill
         size={15}
         onChangeFn={() => {
           // any selection at all clears it; only an empty selection selects the page
@@ -91,6 +100,15 @@ const ExplorerControlBar: React.FC<ExplorerControlBarProps> = ({
           <StyledBatchSelect>
             {renderHeaderCheckBox(selection)}
             <StyledCounter>{`${selection.selectedCount}/${selection.rowsTotal}`}</StyledCounter>
+            <Button
+              icon={<IcoExchange size={13} />}
+              color="primary"
+              inverted
+              noBackground
+              tooltipLabel="invert selection"
+              onClick={selection.onInvertSelection}
+              disabled={selection.rowsTotal === 0}
+            />
           </StyledBatchSelect>
           <Dropdown.Single.Basic
             width={140}
@@ -103,15 +121,17 @@ const ExplorerControlBar: React.FC<ExplorerControlBarProps> = ({
               }
             }}
             options={batchOptions.filter(
-              (o) => selection.canBatchEdit || !restrictedBatchActions.has(o.value)
+              (o) =>
+                (selection.canBatchEdit || !restrictedBatchActions.has(o.value)) &&
+                (selection.isOwner || !ownerOnlyBatchActions.has(o.value))
             )}
           />
           <Button
-            label="apply"
+            label={selection.isExporting ? "exporting" : "apply"}
             color="primary"
             inverted
             onClick={selection.onApplyBatchAction}
-            disabled={selection.selectedCount === 0}
+            disabled={selection.selectedCount === 0 || selection.isExporting}
             size={ButtonSize.Medium}
           />
         </StyledControlGroup>
@@ -133,7 +153,11 @@ const ExplorerControlBar: React.FC<ExplorerControlBarProps> = ({
           />
         )}
         {/* Table only - the stats view carries its own loader over the chart. */}
-        <Loader loaderStyle="beat" show={isTable && isQueryFetching} size={7} />
+        <Loader
+          loaderStyle="beat"
+          show={isTable && (isQueryFetching || !!selection?.isExporting)}
+          size={7}
+        />
       </StyledControlGroup>
     </StyledTableControl>
   );

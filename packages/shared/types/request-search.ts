@@ -29,6 +29,8 @@ export interface IRequestSearch {
   editedBy?: string[];
   includeEquivalents?: boolean;
   includeSubordinates?: boolean;
+  // at most this many results, the best ranked ones
+  limit?: number;
 }
 
 export enum IRequestSearchRootValidity {
@@ -64,6 +66,7 @@ export class RequestSearch {
   editedBy?: string[];
   includeEquivalents?: boolean;
   includeSubordinates?: boolean;
+  limit?: number;
 
   constructor(requestData: IRequestSearch) {
     this.class = requestData.class;
@@ -126,6 +129,8 @@ export class RequestSearch {
     this.includeSubordinates =
       requestData.includeSubordinates === true ||
       (requestData.includeSubordinates as unknown) === "true";
+    // a GET query param arrives as a string
+    this.limit = requestData.limit === undefined ? undefined : Number(requestData.limit);
   }
 
   /**
@@ -173,6 +178,10 @@ export class RequestSearch {
     }
     if (this.updatedBefore !== undefined && this.updatedBefore.constructor.name !== "Date") {
       return new BadParams("updatedBefore needs to be a date");
+    }
+
+    if (this.limit !== undefined && !(Number.isInteger(this.limit) && this.limit > 0)) {
+      return new BadParams("limit needs to be a positive integer");
     }
 
     if (this.subTerritorySearch && !this.territoryId) {

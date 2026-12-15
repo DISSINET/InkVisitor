@@ -1,10 +1,28 @@
 import { Conn } from "../types";
 import { query } from "./conn";
-import { COLUMNS, ColumnSpec, EXTRA_INDEXES, TABLES, TEXT_ARRAY_FUNCTION_DDL, col, columnClause, keyFunctionDdl, keyFunctions, pgIndexName } from "./provision";
+import {
+  COLUMNS,
+  ColumnSpec,
+  CONSTRAINTS,
+  Constraint,
+  EXTRA_INDEXES,
+  NOTIFY_FUNCTION_DDL,
+  NOTIFY_TABLES,
+  TABLES,
+  TEXT_ARRAY_FUNCTION_DDL,
+  addConstraints,
+  columnClause,
+  constraintDef,
+  keyFunctionDdl,
+  keyFunctions,
+  notifyTriggers,
+  pgIndexName,
+} from "./provision";
 
 /**
  * Brings a live database to the key functions and generated columns of
- * COLUMNS and the indexes over them, so a database provisioned by an older
+ * COLUMNS, the indexes over them, the CONSTRAINTS over those columns and the
+ * change triggers of NOTIFY_TABLES, so a database provisioned by an older
  * ddl() is upgraded in place at server start. Returns the DDL it executed,
  * empty when the database already matches.
  *
@@ -45,6 +63,20 @@ export async function syncSchema(conn: Conn): Promise<string[]> {
         await run(statement);
       }
     }
+    // after every table: a recreated column has lost the constraints over it
+    const { drops, missing } = await constraintChanges(conn);
+    for (const statement of drops) {
+      await run(statement);
+    }
+    if (missing.length) {
+      console.log("[startup] schema: adding constraints " + missing.map((c) => c.name).join(", "));
+      executed.push(...(await addConstraints({ query: (sql) => query(conn, sql) }, missing)));
+    }
+    // the triggers call it, and CREATE OR REPLACE keeps them attached
+    await query(conn, NOTIFY_FUNCTION_DDL);
+    for (const statement of await triggerChanges(conn)) {
+      await run(statement);
+    }
     if (!executed.length) {
       console.log("[startup] schema in sync");
     }
@@ -52,6 +84,43 @@ export async function syncSchema(conn: Conn): Promise<string[]> {
   } finally {
     await query(conn, "SELECT pg_advisory_unlock($1)", [SCHEMA_LOCK_KEY]);
   }
+}
+
+/**
+ * The declared constraints that are missing, and DROP CONSTRAINT for those
+ * whose live definition differs (including one left NOT VALID), which then
+ * count as missing too.
+ */
+async function constraintChanges(conn: Conn): Promise<{ drops: string[]; missing: Constraint[] }> {
+  const { rows } = await query<{ name: string; tablename: string; def: string }>(
+    conn,
+    `SELECT conname AS name, conrelid::regclass::text AS tablename, pg_get_constraintdef(oid) AS def
+     FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conname = ANY($1)`,
+    [CONSTRAINTS.map((c) => c.name)]
+  );
+  const live = new Map(rows.map((row) => [row.name, row]));
+  const drops: string[] = [];
+  const missing: Constraint[] = [];
+  for (const c of CONSTRAINTS) {
+    const current = live.get(c.name);
+    if (current?.tablename === c.table && current.def === constraintDef(c)) continue;
+    if (current) drops.push(`ALTER TABLE ${current.tablename} DROP CONSTRAINT ${c.name}`);
+    missing.push(c);
+  }
+  return { drops, missing };
+}
+
+/** CREATE TRIGGER for each declared change trigger that is missing */
+async function triggerChanges(conn: Conn): Promise<string[]> {
+  const declared = ([] as { name: string; ddl: string }[]).concat(...NOTIFY_TABLES.map(notifyTriggers));
+  const { rows } = await query<{ name: string }>(
+    conn,
+    `SELECT tgname AS name FROM pg_trigger
+     WHERE NOT tgisinternal AND tgname = ANY($1) AND tgrelid = ANY($2::text[]::regclass[])`,
+    [declared.map((trigger) => trigger.name), NOTIFY_TABLES.map((table) => `public.${table}`)]
+  );
+  const present = new Set(rows.map((row) => row.name));
+  return declared.filter((trigger) => !present.has(trigger.name)).map((trigger) => trigger.ddl);
 }
 
 /** any constant no other code in the database takes an advisory lock on */
@@ -62,14 +131,20 @@ const SCHEMA_LOCK_KEY = 33340001;
  * columnExpr(spec): PostgreSQL stores the expression deparsed, with every
  * operator parenthesised and every key cast, e.g. `a.b` becomes
  * `((doc -> 'a'::text) ->> 'b'::text)` and `{ ids: "a" }` becomes
- * `jsonb_text_array((doc -> 'a'::text))`; a key function call stays `fn(doc)`
+ * `jsonb_text_array((doc -> 'a'::text))`; `{ ref: "a" }` becomes
+ * `NULLIF((doc ->> 'a'::text), ''::text)`; `{ bool: "a" }` becomes
+ * `COALESCE(((doc -> 'a'::text) = 'true'::jsonb), false)`; a key function call
+ * stays `fn(doc)`
  */
 export function deparsed(spec: ColumnSpec): string {
   if (typeof spec !== "string" && "fn" in spec) return `${spec.fn}(doc)`;
-  const parts = (typeof spec === "string" ? spec : spec.ids).split(".");
+  if (typeof spec !== "string" && "ref" in spec) return `NULLIF(${deparsed(spec.ref)}, ''::text)`;
+  const parts = (typeof spec === "string" ? spec : "bool" in spec ? spec.bool : spec.ids).split(".");
   const last = parts.pop();
   const object = parts.reduce((acc, part) => `(${acc} -> '${part}'::text)`, "doc");
-  return typeof spec === "string" ? `(${object} ->> '${last}'::text)` : `jsonb_text_array((${object} -> '${last}'::text))`;
+  if (typeof spec === "string") return `(${object} ->> '${last}'::text)`;
+  const value = `(${object} -> '${last}'::text)`;
+  return "bool" in spec ? `COALESCE((${value} = 'true'::jsonb), false)` : `jsonb_text_array(${value})`;
 }
 
 /**
@@ -111,7 +186,7 @@ async function columnChanges(conn: Conn, table: string): Promise<string[]> {
       );
     }
     if (current?.generation_expression === deparsed(spec)) continue;
-    if (current) drops.push(`DROP COLUMN ${col(name)}`);
+    if (current) drops.push(`DROP COLUMN ${name}`);
     adds.push(`ADD COLUMN ${columnClause(name, spec)}`);
   }
   return [...drops, ...adds];
@@ -124,7 +199,7 @@ function declaredIndexes(table: string): DeclaredIndex[] {
   const declared: DeclaredIndex[] = [];
   for (const index of TABLES[table]) {
     const name = pgIndexName(table, index.name);
-    if (index.kind === "btree") declared.push({ name, method: "btree", columns: index.columns });
+    if (index.kind === "btree") declared.push({ name, method: "btree", columns: [...index.columns, ...(index.trailing ?? [])] });
     else declared.push({ name, method: "gin", columns: [index.column] });
   }
   for (const extra of EXTRA_INDEXES) {
@@ -162,7 +237,6 @@ async function indexChanges(conn: Conn, table: string): Promise<string[]> {
   );
   const live = new Map(rows.map((row) => [row.name, row]));
   const keyFns = new Set(keyFunctions(table).map((key) => key.fn));
-  const unquote = (name: string) => name.replace(/^"(.*)"$/, "$1");
   const statements: string[] = [];
   for (const index of declared) {
     const current = live.get(index.name);
@@ -170,7 +244,7 @@ async function indexChanges(conn: Conn, table: string): Promise<string[]> {
       current?.tablename === table &&
       current.method === index.method &&
       current.plain &&
-      current.columns.join(",") === index.columns.map(unquote).join(",");
+      current.columns.join(",") === index.columns.join(",");
     if (matches) continue;
     if (current) statements.push(`DROP INDEX ${index.name}`);
     if (current && index.method === "gin" && !keyFns.has(index.name)) statements.push(`DROP FUNCTION IF EXISTS ${index.name}(jsonb)`);

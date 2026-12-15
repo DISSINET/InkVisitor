@@ -13,6 +13,7 @@ export const Default = () => (
       paddingY={0}
       paddingX={10}
       color="muni"
+      left={undefined}
       right={
         <Menu
           userRole={UserEnums.Role.Editor}
@@ -32,6 +33,7 @@ export const OwnerOnStaging = () => (
       paddingY={0}
       paddingX={10}
       color="staging"
+      left={undefined}
       right={
         <Menu
           userRole={UserEnums.Role.Owner}

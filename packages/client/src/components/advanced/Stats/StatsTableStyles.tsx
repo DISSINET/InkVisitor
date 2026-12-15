@@ -1,8 +1,13 @@
+import { squircle } from "Theme/squircle";
 import styled from "styled-components";
 
 interface StyledTableContainer {
   $height: number;
   $width: number;
+  /** Height of the pinned header and totals row, which the vertical scrollbar starts below. */
+  $scrollbarTopInset?: number;
+  /** Width of the two pinned columns, which the horizontal scrollbar starts after. */
+  $scrollbarLeftInset?: number;
 }
 export const StyledTableContainer = styled.div<StyledTableContainer>`
   /* display: flex; */
@@ -19,10 +24,16 @@ export const StyledTableContainer = styled.div<StyledTableContainer>`
   /* the box is exactly as wide as the table, so a vertical scrollbar drawn
      inside it would push the table into a horizontal scroll of its own */
   scrollbar-gutter: stable;
-  /* cells that are not pinned stay transparent, so the surface comes from here */
-  background: ${({ theme }) => theme.color.gray[100]};
+  /* the pinned rows and columns never scroll, so each track runs along the
+     part that does; Firefox draws its own scrollbars and keeps full tracks */
+  &::-webkit-scrollbar-track:vertical {
+    margin-top: ${({ $scrollbarTopInset = 0 }) => $scrollbarTopInset}px;
+  }
+  &::-webkit-scrollbar-track:horizontal {
+    margin-left: ${({ $scrollbarLeftInset = 0 }) => $scrollbarLeftInset}px;
+  }
   border: 1px solid ${({ theme }) => theme.color.gray[200]};
-  border-radius: ${({ theme }) => theme.borderRadius.md};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   color: ${({ theme }) => theme.color.gray[900]};
 `;
 
@@ -38,8 +49,14 @@ export const StyledEmptyState = styled.div<StyledTableContainer>`
 
 /* auto table layout: every column takes the width of its widest cell, header
    or body — the nowrap on cells is what keeps that width single-line */
+/* separate borders: collapsed borders are painted by the table, not the cells,
+   so they scroll away from the pinned header and totals row and leave a gap */
 export const StyledTable = styled.table`
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  /* cells that are not pinned stay transparent, so the surface comes from here;
+     the scrollbar columns of the container around it stay transparent */
+  background: ${({ theme }) => theme.color.gray[100]};
 `;
 
 interface StyledTh {
@@ -58,12 +75,13 @@ export const StyledTh = styled.th<StyledTh>`
   font-size: 14px;
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* above the pinned totals row, which sticks right below the header */
+  z-index: 3;
   ${({ $isSticky, $stickyOffset = 0 }) =>
     $isSticky &&
     `
     left: ${$stickyOffset}px;
-    z-index: 2;
+    z-index: 4;
     `}
 `;
 
@@ -71,6 +89,7 @@ interface StyledTd {
   $isSticky?: boolean;
   $stickyOffset?: number;
   $isTotalRow?: boolean;
+  $stickyTop?: number;
 }
 export const StyledTd = styled.td<StyledTd>`
   padding: ${({ theme }) => `${theme.space[2]} ${theme.space[4]}`};
@@ -95,5 +114,15 @@ export const StyledTd = styled.td<StyledTd>`
     position: sticky;
     left: ${$stickyOffset}px;
     z-index: 1;
+    `}
+
+  /* the totals row stays under the header while the body scrolls beneath it;
+     its two pinned cells stay above the rest of the row that scrolls sideways */
+  ${({ $isTotalRow, $isSticky, $stickyTop = 0 }) =>
+    $isTotalRow &&
+    `
+    position: sticky;
+    top: ${$stickyTop}px;
+    z-index: ${$isSticky ? 3 : 2};
     `}
 `;

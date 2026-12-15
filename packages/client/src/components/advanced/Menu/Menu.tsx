@@ -1,11 +1,9 @@
 import { UserEnums } from "@inkvisitor/shared/enums";
-import { config, useSpring } from "@react-spring/web";
 import { Button } from "components/basic/Button/Button";
 import React, { useState } from "react";
 import { BiLogOut } from "react-icons/bi";
 import { CgFileDocument } from "react-icons/cg";
 import {
-  FaBars,
   FaBookOpen,
   FaDatabase,
   FaInfo,
@@ -22,6 +20,7 @@ import { useGeocodingConfig } from "pages/Geocoding/hooks/useGeocodingConfig";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ButtonSize, IPage } from "types";
 import { GlobalValidationsModal } from "../GlobalValidationsModal/GlobalValidationsModal";
+import { MenuBarsIcon } from "./MenuBarsIcon";
 import { MenuItem } from "./MenuItem";
 import {
   StyledMenuDivider,
@@ -65,7 +64,6 @@ export const Menu: React.FC<Menu> = ({
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [showGlobalValidations, setShowGlobalValidations] = useState<boolean>(false);
   const [showGeocodingSettings, setShowGeocodingSettings] = useState<boolean>(false);
-  const { roles: geocodingRoles, projectContext: geocodingProjectContext } = useGeocodingConfig();
 
   const navPages: IPage[] = [
     { id: "main", label: "Main", color: "info", href: "/", icon: <FaBookOpen size={16} /> },
@@ -201,11 +199,6 @@ export const Menu: React.FC<Menu> = ({
       />
     ));
 
-  const rotateMenuIcon = useSpring({
-    transform: menuOpen ? "rotate(90deg)" : "rotate(0deg)",
-    config: config.stiff,
-  });
-
   const filteredSettingsPages = filterByRole(settingsPages);
   const filteredToolsPages = filterByRole(toolsPages);
 
@@ -220,8 +213,8 @@ export const Menu: React.FC<Menu> = ({
       >
         <Button
           icon={
-            <StyledMenuIcon style={rotateMenuIcon}>
-              <FaBars size={14} />
+            <StyledMenuIcon>
+              <MenuBarsIcon open={menuOpen} />
             </StyledMenuIcon>
           }
           label="Menu"
@@ -268,12 +261,25 @@ export const Menu: React.FC<Menu> = ({
         <GlobalValidationsModal setShowGlobalValidations={setShowGlobalValidations} />
       )}
       {showGeocodingSettings && (
-        <GeocodingSettingsModal
-          roles={geocodingRoles}
-          projectContext={geocodingProjectContext}
-          onClose={() => setShowGeocodingSettings(false)}
-        />
+        <MenuGeocodingSettings onClose={() => setShowGeocodingSettings(false)} />
       )}
     </>
   );
+};
+
+interface MenuGeocodingSettings {
+  onClose: () => void;
+}
+
+/**
+ * Reads the geocoding settings only while the modal is open, so pages other
+ * than Geocoding never request them. The modal takes its draft from the props
+ * on mount, so it waits for the settings row before it renders.
+ */
+const MenuGeocodingSettings: React.FC<MenuGeocodingSettings> = ({ onClose }) => {
+  const { roles, projectContext, isSettingsLoaded } = useGeocodingConfig();
+  if (!isSettingsLoaded) {
+    return null;
+  }
+  return <GeocodingSettingsModal roles={roles} projectContext={projectContext} onClose={onClose} />;
 };

@@ -11,13 +11,16 @@ import {
   IEntity,
   Relation,
 } from "@inkvisitor/shared/types";
-import { IResponseUsedInDocument } from "@inkvisitor/shared/types/response-detail";
 import { useQuery } from "@tanstack/react-query";
 import {
   maxTooltipAnchors,
   maxTooltipMultiRelations,
+  maxLongTooltipAnchors,
+  tooltipAnchorLines,
+  tooltipAnchorLinesCompact,
   tooltipLabelSeparator,
 } from "Theme/constants";
+import { IcoCancel } from "Theme/icons";
 import { ThemeColor } from "Theme/theme";
 import api from "api";
 import { LetterIcon, Tooltip } from "components";
@@ -33,8 +36,10 @@ import {
 } from "utils/utils";
 import { EntityTooltipRelationTreeTable } from "./EntityTooltipRelationTreeTable/EntityTooltipRelationTreeTable";
 import {
+  StyledAnchorCount,
   StyledAnchorItem,
   StyledAnchorText,
+  StyledAnchorTextContent,
   StyledBold,
   StyledDetail,
   StyledIconWrap,
@@ -71,17 +76,24 @@ interface EntityTooltip {
   position?: Placement;
   color?: keyof ThemeColor;
   disabled?: boolean;
+  /** The pointer goes through the tooltip; see Tooltip's `passThrough`. */
+  passThrough?: boolean;
 
   tagHovered: boolean;
 
   referenceElement: HTMLDivElement | null;
   customTooltipAttributes?: { partLabel?: string; childCount?: number };
   isTemplate?: boolean;
+  // an entity not stored yet: its tooltip shows only what the entity holds
+  skipFetch?: boolean;
+  // a line about the entity where the tag is shown, such as an import
+  note?: string;
 }
 
-interface IResponseWithAnchors extends EntityTooltipNamespace.IResponse {
-  usedInDocuments: IResponseUsedInDocument[];
-}
+const getAnchorLines = (distinctCount: number) =>
+  distinctCount > maxLongTooltipAnchors
+    ? tooltipAnchorLinesCompact
+    : tooltipAnchorLines;
 
 export const EntityTooltip: React.FC<EntityTooltip> = ({
   // entity
@@ -99,12 +111,15 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
   position,
   color,
   disabled,
+  passThrough,
 
   tagHovered,
   //
   referenceElement,
   customTooltipAttributes,
   isTemplate = false,
+  skipFetch = false,
+  note,
 }) => {
   const [tooltipData, setTooltipData] = useState<
     EntityTooltipNamespace.IResponse | false
@@ -129,10 +144,24 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
       setTooltipData(res.data ?? false);
       return res.data;
     },
-    enabled: api.isLoggedIn() && !!entityId && allowFetch,
+    enabled: api.isLoggedIn() && !!entityId && allowFetch && !skipFetch,
   });
 
-  const anchors = data?.usedInDocuments;
+  // one entry per distinct anchor text in a document, with its count
+  const anchors = useMemo(() => data?.usedInDocuments ?? [], [data]);
+  // the clamp follows distinct texts, as anchorTexts does before the fetch,
+  // so a text anchored in two documents does not shrink the open tooltip
+  const anchorLines = useMemo(
+    () => getAnchorLines(new Set(anchors.map((a) => a.anchorText)).size),
+    [anchors]
+  );
+  const hiddenAnchorsCount = useMemo(
+    () =>
+      anchors
+        .slice(maxTooltipAnchors)
+        .reduce((sum, anchor) => sum + anchor.count, 0),
+    [anchors]
+  );
 
   // the remaining rows (part of speech, items count, alternative labels...)
   // only render alongside one of these, so they do not count as content
@@ -171,6 +200,14 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
                     {")"}
                   </>
                 </StyledLabel>
+              </StyledRow>
+            )}
+            {note && (
+              <StyledRow>
+                <StyledIconWrap>
+                  <IcoCancel />
+                </StyledIconWrap>
+                <StyledDetail>{note}</StyledDetail>
               </StyledRow>
             )}
             {customTooltipAttributes?.partLabel && (
@@ -230,7 +267,7 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
                 </StyledDetail>
               </StyledRow>
             )}
-            {anchors && anchors?.length > 0 ? (
+            {anchors.length > 0 ? (
               <StyledRow>
                 <StyledIconWrap>
                   <BsCardText />
@@ -246,14 +283,23 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
                             size="sm"
                           />
                           <StyledAnchorText>
-                            {documentAnchor.anchorText}
+                            <StyledAnchorTextContent
+                              $lines={anchorLines}
+                            >
+                              {documentAnchor.anchorText}
+                            </StyledAnchorTextContent>
+                            {documentAnchor.count > 1 && (
+                              <StyledAnchorCount>
+                                ×{documentAnchor.count}
+                              </StyledAnchorCount>
+                            )}
                           </StyledAnchorText>
                         </StyledAnchorItem>
                       );
                     })}
-                  {anchors.length > maxTooltipAnchors && (
+                  {hiddenAnchorsCount > 0 && (
                     <StyledMoreText>
-                      +{anchors.length - maxTooltipAnchors} more anchors
+                      +{hiddenAnchorsCount} more anchors
                     </StyledMoreText>
                   )}
                 </StyledDetail>
@@ -270,12 +316,16 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
                       .slice(0, maxTooltipAnchors)
                       .map((anchorText, index) => (
                         <StyledAnchorText key={index}>
-                          {anchorText}
+                          <StyledAnchorTextContent
+                            $lines={getAnchorLines(anchorTexts.length)}
+                          >
+                            {anchorText}
+                          </StyledAnchorTextContent>
                         </StyledAnchorText>
                       ))}
                     {anchorTexts.length > maxTooltipAnchors && (
                       <StyledMoreText>
-                        +{anchorTexts.length - maxTooltipAnchors} more anchors
+                        +{anchorTexts.length - maxTooltipAnchors} more texts
                       </StyledMoreText>
                     )}
                   </StyledDetail>
@@ -293,6 +343,8 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
       label,
       anchorTexts,
       anchors,
+      anchorLines,
+      hiddenAnchorsCount,
       itemsCount,
       tooltipData,
       language,
@@ -460,6 +512,7 @@ export const EntityTooltip: React.FC<EntityTooltip> = ({
         content={renderContent}
         position={position}
         color={color}
+        passThrough={passThrough}
       />
     </>
   );

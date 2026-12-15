@@ -1,5 +1,6 @@
 import styled from "styled-components";
 import { ThemeColor } from "Theme/theme";
+import { thinScrollbar } from "Theme/thinScrollbar";
 
 const getWidth = (width?: number | "full") => {
   if (width) {
@@ -461,18 +462,11 @@ export const StyledScrollColumn = styled.div`
   width: 4rem;
   height: 16rem;
   overflow-y: auto;
-  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space["px"]};
 
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: ${({ theme }) => theme.color["gray"][400]};
-    border-radius: ${({ theme }) => theme.borderRadius["full"]};
-  }
+  ${thinScrollbar}
 `;
 
 export const StyledScrollItem = styled.button<{ $selected?: boolean }>`

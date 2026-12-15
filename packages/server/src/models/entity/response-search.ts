@@ -5,6 +5,7 @@ import Statement from "@models/statement/statement";
 import Territory from "@models/territory/territory";
 import { getEntitiesByIds } from "@service/shorthands";
 import treeCache from "@service/treeCache";
+import { foldQuotes } from "@inkvisitor/shared/constants";
 import { RelationEnums } from "@inkvisitor/shared/enums";
 import { IConcept, IEntity, ITerritory, RequestSearch, AuditScope } from "@inkvisitor/shared/types";
 import { PropSpecKind } from "@inkvisitor/shared/types/prop";
@@ -98,17 +99,14 @@ async function updateEntityIdsFromAudits(
 }
 
 /**
- * Runs an entity search. The request fields that live in other tables
- * (co-occurrence, territory, audit dates and users) are resolved into
- * `entityIds` first, in this order, then the storage adapter applies the
- * remaining filters. `seedIds` restricts the search to those rows before any
- * filter (used by the equivalents / subordinates expansion).
+ * Resolves the request fields that live in other tables (co-occurrence,
+ * territory, audit dates and users) into `req.entityIds`, in this order, so the
+ * storage adapter can apply the remaining filters.
  */
-export async function searchEntities(
+async function resolveSearchRequest(
   conn: Conn,
-  req: RequestSearch,
-  opts: { seedIds?: string[] } = {}
-): Promise<SearchOutcome> {
+  req: RequestSearch
+): Promise<Omit<SearchOutcome, "entities">> {
   const retainedIdsOrder = req.entityIds?.length ? req.entityIds : undefined;
 
   if (req.cooccurrenceId) {
@@ -208,9 +206,56 @@ export async function searchEntities(
     ? prepareLabel(req.label)[0]
     : undefined;
 
-  const entities = await storage.entities.search(conn, req, opts);
+  return { usedLabel, retainedIdsOrder };
+}
 
-  return { entities, usedLabel, retainedIdsOrder };
+/**
+ * Runs an entity search, see resolveSearchRequest. `seedIds` restricts the
+ * search to those rows before any filter (used by the equivalents /
+ * subordinates expansion).
+ */
+export async function searchEntities(
+  conn: Conn,
+  req: RequestSearch,
+  opts: { seedIds?: string[] } = {}
+): Promise<SearchOutcome> {
+  const outcome = await resolveSearchRequest(conn, req);
+  const entities = await storage.entities.search(conn, req, opts);
+  return { entities, ...outcome };
+}
+
+/**
+ * The `limit` best ranked matches. The ranking reads ids and labels only, so
+ * the matches are fetched as those and only the ones kept are loaded whole.
+ */
+async function searchEntitiesRanked(
+  conn: Conn,
+  req: RequestSearch,
+  limit: number
+): Promise<IEntity[]> {
+  const { usedLabel, retainedIdsOrder } = await resolveSearchRequest(conn, req);
+  const kept = rank(
+    await storage.entities.searchLabels(conn, req),
+    usedLabel,
+    retainedIdsOrder
+  ).slice(0, limit);
+  const byId = new Map(
+    (await getEntitiesByIds<IEntity>(conn, kept.map((e) => e.id))).map((e) => [e.id, e])
+  );
+  // a row deleted between the two reads is left out
+  return kept
+    .map((e) => byId.get(e.id))
+    .filter((e): e is IEntity => e !== undefined);
+}
+
+function rank<T extends Pick<IEntity, "id" | "labels">>(
+  entities: T[],
+  usedLabel: string | undefined,
+  retainedIdsOrder: string[] | undefined
+): T[] {
+  return retainedIdsOrder
+    ? sortByRequiredOrder(entities, retainedIdsOrder)
+    : sortByWordMatch(sortByLength(entities), usedLabel);
 }
 
 export class ResponseSearch {
@@ -408,40 +453,48 @@ export class ResponseSearch {
    * @param db
    */
   async prepare(httpRequest: IRequest): Promise<ResponseEntity[]> {
-    const settings = await Setting.getSettingsAll(httpRequest.db.connection);
-    const { entities: found, usedLabel, retainedIdsOrder } = await searchEntities(
-      httpRequest.db.connection,
-      this.request
-    );
-    let entities = found;
+    const conn = httpRequest.db.connection;
+    const validity = this.request.isRootInvalid ?? IRequestSearchRootValidity.Any;
+    const expands =
+      this.request.includeEquivalents || this.request.includeSubordinates;
 
-    // mix in equivalents/subordinates of the direct matches (#2969); the
-    // returned id sets flag which results were added by each option
+    let entities: IEntity[];
+    // the id sets flag which results were added by each expansion option
     let equivalentIds: Set<string> | undefined;
     let subordinateIds: Set<string> | undefined;
+
+    // the expansion and the root-validity filter read whole entities and change
+    // the result set before it is ranked
     if (
-      (this.request.includeEquivalents || this.request.includeSubordinates) &&
-      entities.length
+      this.request.limit &&
+      !expands &&
+      validity === IRequestSearchRootValidity.Any
     ) {
-      ({ entities, equivalentIds, subordinateIds } =
-        await ResponseSearch.expandResults(
-          httpRequest.db.connection,
-          this.request,
-          entities
-        ));
-    }
-
-    entities = await ResponseSearch.filterEntitiesByRootValidity(
-      httpRequest.db.connection,
-      entities,
-      this.request.isRootInvalid ?? IRequestSearchRootValidity.Any,
-      settings
-    );
-
-    if (retainedIdsOrder) {
-      entities = sortByRequiredOrder(entities, retainedIdsOrder);
+      entities = await searchEntitiesRanked(conn, this.request, this.request.limit);
     } else {
-      entities = sortByWordMatch(sortByLength(entities), usedLabel);
+      const settings = await Setting.getSettingsAll(conn);
+      const { entities: found, usedLabel, retainedIdsOrder } =
+        await searchEntities(conn, this.request);
+      entities = found;
+
+      // mix in equivalents/subordinates of the direct matches (#2969)
+      if (expands && entities.length) {
+        ({ entities, equivalentIds, subordinateIds } =
+          await ResponseSearch.expandResults(conn, this.request, entities));
+      }
+
+      entities = await ResponseSearch.filterEntitiesByRootValidity(
+        conn,
+        entities,
+        validity,
+        settings
+      );
+
+      entities = rank(entities, usedLabel, retainedIdsOrder);
+
+      if (this.request.limit) {
+        entities = entities.slice(0, this.request.limit);
+      }
     }
 
     const out: ResponseEntity[] = [];
@@ -508,7 +561,7 @@ export function sort(entities: IEntity[], label = ""): IEntity[] {
  * @param entities original unsorted entities
  * @returns sorted entities list
  */
-export function sortByLength(entities: IEntity[]) {
+export function sortByLength<T extends Pick<IEntity, "labels">>(entities: T[]): T[] {
   return entities.sort((a, b) => a.labels[0].length - b.labels[0].length);
 }
 
@@ -518,24 +571,28 @@ export function sortByLength(entities: IEntity[]) {
  * @param usedLabel original label
  * @returns sorted entities list
  */
-export function sortByWordMatch(
-  entities: IEntity[],
+export function sortByWordMatch<T extends Pick<IEntity, "labels">>(
+  entities: T[],
   usedLabel = ""
-): IEntity[] {
+): T[] {
   if (!usedLabel) {
     return entities;
   }
 
-  const sortedExact: IEntity[] = [];
-  const sortedSubstring: IEntity[] = [];
+  const foldAccents = (text: string) =>
+    text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  // the word tokens compared below hold no quote marks, so the ones around the typed word go;
+  // one inside it stays, as d'arc is two tokens in a label and darc is a different word
+  const word = foldQuotes(foldAccents(usedLabel)).replace(/^'+|'+$/g, "");
+  const sortedExact: T[] = [];
+  const sortedSubstring: T[] = [];
 
   for (const entity of entities) {
     if (
       entity.labels.length > 0 &&
-      entity.labels[0]
-        .toLowerCase()
+      foldAccents(entity.labels[0])
         .match(/[\w]+/g)
-        ?.indexOf(usedLabel.toLowerCase()) !== -1
+        ?.includes(word)
     ) {
       sortedExact.push(entity);
     } else {
@@ -552,11 +609,11 @@ export function sortByWordMatch(
  * @param wantedOrder list of ids
  * @returns sorted entities list
  */
-export function sortByRequiredOrder(
-  entities: IEntity[],
+export function sortByRequiredOrder<T extends Pick<IEntity, "id">>(
+  entities: T[],
   wantedOrder: string[]
-): IEntity[] {
-  const newList: IEntity[] = [];
+): T[] {
+  const newList: T[] = [];
   for (const id of wantedOrder) {
     const found = entities.find((e) => e.id === id);
     if (found) {

@@ -10,11 +10,13 @@ import {
   testErroneousResponse,
 } from "@modules/common.test";
 import { Db } from "@service/storage";
-import { findEntityById } from "@service/shorthands";
+import Territory from "@models/territory/territory";
+import Person from "@models/person/person";
+import { createEntity, findEntityById } from "@service/shorthands";
 import { IEntity } from "@inkvisitor/shared/types";
 import { BadParams, EntityDoesNotExist } from "@inkvisitor/shared/types/errors";
 import request from "supertest";
-import { getAuthenticatedAgent } from "@modules/testAuth";
+import { getAuthenticatedAgent } from "../../test/testAuth";
 import app from "../../server";
 
 describe("Entities update", function () {
@@ -52,12 +54,14 @@ describe("Entities update", function () {
       const db = new Db();
       await db.initDb();
       const testId = Math.random().toString();
+      const territory = new Territory({ id: `root-${testId}` });
+      await createEntity(db, territory);
       const changeLabelTo = "new label";
       const statementData = new Statement({
         id: testId,
         labels: ["test"],
         data: new StatementData({
-          territory: new StatementTerritory({ territoryId: testId + "ter" }),
+          territory: new StatementTerritory({ territoryId: territory.id }),
         }),
       });
       await statementData.save(db.connection);
@@ -74,6 +78,26 @@ describe("Entities update", function () {
         });
 
       await clean(db);
+    });
+
+    it("should not store a field the server only computes for responses", async () => {
+      const db = new Db();
+      await db.initDb();
+      const person = new Person({ id: Math.random().toString().replace(/\./g, "") });
+      await createEntity(db, person);
+
+      try {
+        await authAgent
+          .put(`${apiPath}/entities/${person.id}`)
+          .send({ labels: ["renamed"], anchorTexts: ["forged span"] })
+          .expect(200);
+
+        const stored = await findEntityById<IEntity>(db, person.id);
+        expect(stored.labels).toEqual(["renamed"]);
+        expect(stored.anchorTexts).toBeUndefined();
+      } finally {
+        await clean(db);
+      }
     });
   });
 });

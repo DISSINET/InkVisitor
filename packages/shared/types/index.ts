@@ -34,6 +34,7 @@ import { IResponseAudit } from "./response-audit";
 import { IResponseBookmarkFolder } from "./response-bookmarks";
 import {
   IResponseDetail,
+  IResponseEntityRelations,
   IResponseUsedInMetaProp,
   IResponseUsedInStatement,
 } from "./response-detail";
@@ -59,6 +60,12 @@ import { IDocument, IDocumentExport, IDocumentMeta } from "./document";
 import { IRequestStats } from "./request-stats";
 import { IResponseEntity } from "./response-entity";
 import { IResponseEntityExpansion } from "./response-entity-expansion";
+import {
+  IClassifiedUnder,
+  IConceptTree,
+  IConceptTreeNode,
+  IResponseClassifiedUnder,
+} from "./response-classified-under";
 import { IResponseStats } from "./response-stats";
 import { IBookmarkFolder, IStoredTerritory, IUser, IUserOptions, IUserRight } from "./user";
 
@@ -70,12 +77,13 @@ import {
   IBatchAttributeChange,
   IBatchSetAttributeChanges,
 } from "./request-batch";
-import { IResponseQuery, IResponseQueryEntity } from "./response-query";
+import { IResponseQuery, IResponseQueryEntity, IResponseQueryUser } from "./response-query";
 import { ISavedQuery, ISavedQueryCreate, ISavedQueryData, ISavedQueryUpdate } from "./saved-query";
 
 export { Query, Relation, RequestPermissionUpdate, RequestSearch };
 export { AuditScope };
 export { EXPANSION_RESPONSE_MAX } from "./response-entity-expansion";
+export { CLASSIFIED_UNDER_MAX_CONCEPTS } from "./response-classified-under";
 export type {
   ClassificationOrder,
   IBatchAttributeChange,
@@ -115,18 +123,24 @@ export type {
   IRequestPasswordResetData,
   IRequestQuery,
   IRequestStats,
+  IClassifiedUnder,
+  IConceptTree,
+  IConceptTreeNode,
   IResource,
   IResourceData,
   IResponseAudit,
   IResponseBackup,
   IResponseBookmarkFolder,
+  IResponseClassifiedUnder,
   IResponseDetail,
   IResponseEntity,
   IResponseEntityExpansion,
+  IResponseEntityRelations,
   IResponseGeneric,
   IResponsePermission,
   IResponseQuery,
   IResponseQueryEntity,
+  IResponseQueryUser,
   IResponseStatement,
   IResponseStats,
   IResponseStoredTerritory,

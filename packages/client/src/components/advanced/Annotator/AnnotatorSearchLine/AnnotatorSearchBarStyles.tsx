@@ -1,3 +1,4 @@
+import { SCROLLBAR_SIZE } from "Theme/constants";
 import styled from "styled-components";
 import { TOOLBAR_GUTTER_PX } from "../AnnotatorToolbar/AnnotatorToolbarStyles";
 
@@ -21,8 +22,8 @@ export const StyledAnnotatorSearchBarWrap = styled.div`
   position: absolute;
   top: 2px;
   left: ${TOOLBAR_GUTTER_PX}px;
-  /* the scroller viewport sits in the last 10px of the wrapper's width */
-  right: ${TOOLBAR_GUTTER_PX + 12}px;
+  /* the scroller viewport sits in the last SCROLLBAR_SIZE px of the wrapper's width */
+  right: ${TOOLBAR_GUTTER_PX + SCROLLBAR_SIZE + 1}px;
   z-index: 20;
   display: flex;
   justify-content: flex-end;

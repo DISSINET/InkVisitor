@@ -1,7 +1,16 @@
 import { Conn, storage } from "@service/storage";
 import { closeTestDb, openTestDb } from "../../../test/db";
 import { query } from "./conn";
-import { columnClause, COLUMNS, keyFunctionDdl, keyFunctions, SESSIONS_DDL } from "./provision";
+import {
+  columnClause,
+  COLUMNS,
+  CONSTRAINTS,
+  constraintDdl,
+  keyFunctionDdl,
+  keyFunctions,
+  notifyTriggers,
+  SESSIONS_DDL,
+} from "./provision";
 import { deparsed, syncSchema } from "./schema";
 
 /**
@@ -40,8 +49,13 @@ describePg("syncSchema", () => {
     expect(deparsed("data.territory.territoryId")).toBe(
       "(((doc -> 'data'::text) -> 'territory'::text) ->> 'territoryId'::text)"
     );
+    expect(deparsed({ ref: "data.territory.territoryId" })).toBe(
+      "NULLIF((((doc -> 'data'::text) -> 'territory'::text) ->> 'territoryId'::text), ''::text)"
+    );
     expect(deparsed({ ids: "entityIds" })).toBe("jsonb_text_array((doc -> 'entityIds'::text))");
     expect(deparsed({ ids: "changes.entityIds" })).toBe("jsonb_text_array(((doc -> 'changes'::text) -> 'entityIds'::text))");
+    expect(deparsed({ bool: "isTemplate" })).toBe("COALESCE(((doc -> 'isTemplate'::text) = 'true'::jsonb), false)");
+    expect(deparsed({ bool: "a.b" })).toBe("COALESCE((((doc -> 'a'::text) -> 'b'::text) = 'true'::jsonb), false)");
     expect(deparsed({ fn: "documents_entityids", body: "SELECT ARRAY[]::text[]" })).toBe("documents_entityids(doc)");
   });
 
@@ -57,25 +71,53 @@ describePg("syncSchema", () => {
     expect(await syncSchema(conn)).toEqual([
       "ALTER TABLE audits ADD COLUMN type text GENERATED ALWAYS AS (doc->>'type') STORED",
       "CREATE INDEX audits_date ON audits (date)",
-      `CREATE INDEX audits_date_type_user ON audits (date, type, "user")`,
-      `CREATE INDEX audits_type_user ON audits (type, "user")`,
+      "CREATE INDEX audits_date_type_user ON audits (date, type, user_id)",
+      "CREATE INDEX audits_type_user ON audits (type, user_id)",
     ]);
     expect(await generation("type")).toBe(deparsed("type"));
     expect(await syncSchema(conn)).toEqual([]);
   });
 
   it("regenerates a column generated from another expression", async () => {
-    await exec(`ALTER TABLE audits DROP COLUMN "user", ADD COLUMN "user" text GENERATED ALWAYS AS (doc->>'userId') STORED`);
+    await exec(`ALTER TABLE audits DROP COLUMN user_id, ADD COLUMN user_id text GENERATED ALWAYS AS (doc->>'userId') STORED`);
     const executed = await syncSchema(conn);
     expect(executed[0]).toBe(
-      `ALTER TABLE audits DROP COLUMN "user", ADD COLUMN "user" text GENERATED ALWAYS AS (doc->>'user') STORED`
+      `ALTER TABLE audits DROP COLUMN user_id, ADD COLUMN user_id text GENERATED ALWAYS AS (doc->>'user') STORED`
     );
-    expect(await generation("user")).toBe(deparsed("user"));
+    expect(await generation("user_id")).toBe(deparsed("user"));
     expect(await syncSchema(conn)).toEqual([]);
   });
 
+  it("turns a text column into the declared boolean column", async () => {
+    await exec(`ALTER TABLE entities DROP COLUMN is_template, ADD COLUMN is_template text GENERATED ALWAYS AS (doc->>'isTemplate') STORED`);
+    expect(await syncSchema(conn)).toEqual([
+      "ALTER TABLE entities DROP COLUMN is_template, ADD COLUMN is_template boolean " +
+        "GENERATED ALWAYS AS (COALESCE(doc->'isTemplate' = 'true', false)) STORED",
+    ]);
+    expect(await generation("is_template", "entities")).toBe(deparsed(COLUMNS.entities.is_template));
+    expect(await syncSchema(conn)).toEqual([]);
+  });
+
+  it("stores true for a JSON true and false for any other value", async () => {
+    await exec(
+      `INSERT INTO entities (doc) VALUES ('{"id": "schema-test-tpl-1", "isTemplate": true}'), ('{"id": "schema-test-tpl-2", "isTemplate": null}'), ('{"id": "schema-test-tpl-3"}'), ('{"id": "schema-test-tpl-4", "isTemplate": ""}'), ('{"id": "schema-test-tpl-5", "isTemplate": 0}')`
+    );
+    try {
+      const { rows } = await query(conn, "SELECT id, is_template FROM entities WHERE id LIKE 'schema-test-tpl-%' ORDER BY id");
+      expect(rows).toEqual([
+        { id: "schema-test-tpl-1", is_template: true },
+        { id: "schema-test-tpl-2", is_template: false },
+        { id: "schema-test-tpl-3", is_template: false },
+        { id: "schema-test-tpl-4", is_template: false },
+        { id: "schema-test-tpl-5", is_template: false },
+      ]);
+    } finally {
+      await exec("DELETE FROM entities WHERE id LIKE 'schema-test-tpl-%'");
+    }
+  });
+
   it("upgrades the expression-index schema to columns", async () => {
-    await exec(`ALTER TABLE audits DROP COLUMN date, DROP COLUMN type, DROP COLUMN "user", DROP COLUMN audit_scope, DROP COLUMN model_id`);
+    await exec(`ALTER TABLE audits DROP COLUMN date, DROP COLUMN type, DROP COLUMN user_id, DROP COLUMN audit_scope, DROP COLUMN model_id`);
     await exec(`CREATE INDEX audits_auditscope_modelid ON audits ((doc->>'auditScope'), (doc->>'modelId'))`);
     await exec(`CREATE INDEX audits_date ON audits ((doc->>'date'))`);
     await exec(`CREATE INDEX audits_date_type_user ON audits ((doc->>'date'), (doc->>'type'), (doc->>'user'))`);
@@ -85,29 +127,29 @@ describePg("syncSchema", () => {
         [
           "ADD COLUMN date text GENERATED ALWAYS AS (doc->>'date') STORED",
           "ADD COLUMN type text GENERATED ALWAYS AS (doc->>'type') STORED",
-          `ADD COLUMN "user" text GENERATED ALWAYS AS (doc->>'user') STORED`,
+          "ADD COLUMN user_id text GENERATED ALWAYS AS (doc->>'user') STORED",
           "ADD COLUMN audit_scope text GENERATED ALWAYS AS (doc->>'auditScope') STORED",
           "ADD COLUMN model_id text GENERATED ALWAYS AS (doc->>'modelId') STORED",
         ].join(", "),
       "DROP INDEX audits_auditscope_modelid",
-      "CREATE INDEX audits_auditscope_modelid ON audits (audit_scope, model_id)",
+      "CREATE INDEX audits_auditscope_modelid ON audits (audit_scope, model_id, date)",
       "DROP INDEX audits_date",
       "CREATE INDEX audits_date ON audits (date)",
       "DROP INDEX audits_date_type_user",
-      `CREATE INDEX audits_date_type_user ON audits (date, type, "user")`,
-      "CREATE INDEX audits_scope_model_date ON audits (audit_scope, model_id, date)",
-      `CREATE INDEX audits_type_user ON audits (type, "user")`,
+      "CREATE INDEX audits_date_type_user ON audits (date, type, user_id)",
+      "CREATE INDEX audits_type_user ON audits (type, user_id)",
+      // dropping the column took the foreign key over it
+      "ALTER TABLE audits ADD CONSTRAINT audits_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
     ]);
     expect(await indexdef("audits_date_type_user")).toBe(
-      `CREATE INDEX audits_date_type_user ON public.audits USING btree (date, type, "user")`
+      "CREATE INDEX audits_date_type_user ON public.audits USING btree (date, type, user_id)"
     );
     expect(await syncSchema(conn)).toEqual([]);
   });
 
-  it("upgrades the relations key-function gin and type expression index to columns", async () => {
-    // takes relations_type and the gin over entity_ids with it
+  it("upgrades the relations key-function gin to columns", async () => {
+    // takes the gin over entity_ids with it
     await exec("ALTER TABLE relations DROP COLUMN type, DROP COLUMN entity_ids");
-    await exec(`CREATE INDEX relations_type ON relations ((doc->>'type'))`);
     await exec(
       `CREATE FUNCTION relations_entityids(doc jsonb) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT ARRAY(SELECT jsonb_array_elements_text(doc->'entityIds')) $$`
     );
@@ -122,8 +164,8 @@ describePg("syncSchema", () => {
       "DROP INDEX relations_entityids",
       "DROP FUNCTION IF EXISTS relations_entityids(jsonb)",
       "CREATE INDEX relations_entityids ON relations USING gin (entity_ids)",
-      "DROP INDEX relations_type",
-      "CREATE INDEX relations_type ON relations (type)",
+      // dropping the columns took the unique constraint over them
+      "ALTER TABLE relations ADD CONSTRAINT relations_type_entity_ids_key UNIQUE (type, entity_ids)",
     ]);
     expect(await indexdef("relations_entityids")).toBe(
       "CREATE INDEX relations_entityids ON public.relations USING gin (entity_ids)"
@@ -228,6 +270,73 @@ describePg("syncSchema", () => {
       "CREATE INDEX documents_entityids ON documents USING gin (entity_ids)",
     ]);
     expect(await syncSchema(conn)).toEqual([]);
+  });
+
+  const constraint = (name: string) => CONSTRAINTS.find((c) => c.name === name)!;
+
+  it("restores a dropped foreign key", async () => {
+    await exec("ALTER TABLE saved_queries DROP CONSTRAINT saved_queries_owner_id_fkey");
+    expect(await syncSchema(conn)).toEqual([constraintDdl(constraint("saved_queries_owner_id_fkey"))]);
+    expect(await syncSchema(conn)).toEqual([]);
+  });
+
+  it("restores the dropped change triggers and the function they call", async () => {
+    await exec("DROP FUNCTION notify_change() CASCADE");
+    expect(await syncSchema(conn)).toEqual([...notifyTriggers("users"), ...notifyTriggers("settings")].map((t) => t.ddl));
+    expect(await syncSchema(conn)).toEqual([]);
+  });
+
+  it("replaces a foreign key declared with another action", async () => {
+    await exec("ALTER TABLE entities DROP CONSTRAINT entities_parent_id_fkey");
+    await exec("ALTER TABLE entities ADD CONSTRAINT entities_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES entities(id)");
+    expect(await syncSchema(conn)).toEqual([
+      "ALTER TABLE entities DROP CONSTRAINT entities_parent_id_fkey",
+      constraintDdl(constraint("entities_parent_id_fkey")),
+    ]);
+    expect(await syncSchema(conn)).toEqual([]);
+  });
+
+  it("fails on a dangling row, naming the foreign key and the row", async () => {
+    await exec("ALTER TABLE entities DROP CONSTRAINT entities_parent_id_fkey");
+    await exec(`INSERT INTO entities (doc) VALUES ('{"id": "schema-test-orphan", "data": {"parent": {"territoryId": "schema-test-missing"}}}')`);
+    try {
+      await expect(syncSchema(conn)).rejects.toThrow(
+        "entities_parent_id_fkey: entities row schema-test-orphan has parent_id = schema-test-missing"
+      );
+    } finally {
+      await exec("DELETE FROM entities WHERE id = 'schema-test-orphan'");
+    }
+    expect(await syncSchema(conn)).toEqual([constraintDdl(constraint("entities_parent_id_fkey"))]);
+  });
+
+  it("fails on duplicate rows, naming the unique constraint and one of the rows", async () => {
+    await exec("ALTER TABLE relations DROP CONSTRAINT relations_type_entity_ids_key");
+    await exec(
+      `INSERT INTO relations (doc) VALUES ('{"id": "schema-test-dup-1", "type": "CLA", "entityIds": ["a", "b"]}'), ('{"id": "schema-test-dup-2", "type": "CLA", "entityIds": ["a", "b"]}')`
+    );
+    try {
+      await expect(syncSchema(conn)).rejects.toThrow(
+        "relations_type_entity_ids_key: relations row schema-test-dup-1 shares (type, entity_ids) = (CLA,\"{a,b}\") with another row"
+      );
+    } finally {
+      await exec("DELETE FROM relations WHERE id LIKE 'schema-test-dup-%'");
+    }
+    expect(await syncSchema(conn)).toEqual([constraintDdl(constraint("relations_type_entity_ids_key"))]);
+  });
+
+  it("stores an empty reference as no reference", async () => {
+    await exec(
+      `INSERT INTO entities (doc) VALUES ('{"id": "schema-test-empty", "usedTemplate": "", "data": {"territory": {"territoryId": ""}, "parent": {"territoryId": ""}, "documentId": ""}}')`
+    );
+    await exec(`INSERT INTO users (doc) VALUES ('{"id": "schema-test-user-1", "email": ""}'), ('{"id": "schema-test-user-2", "email": ""}')`);
+    try {
+      const { rows } = await query(conn, "SELECT territory_id, parent_id, used_template, document_id FROM entities WHERE id = 'schema-test-empty'");
+      expect(rows).toEqual([{ territory_id: null, parent_id: null, used_template: null, document_id: null }]);
+      expect((await query(conn, "SELECT email FROM users WHERE id LIKE 'schema-test-user-%'")).rows).toEqual([{ email: null }, { email: null }]);
+    } finally {
+      await exec("DELETE FROM entities WHERE id = 'schema-test-empty'");
+      await exec("DELETE FROM users WHERE id LIKE 'schema-test-user-%'");
+    }
   });
 
   it("refuses to touch an ordinary column under a declared name", async () => {

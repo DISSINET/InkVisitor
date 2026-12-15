@@ -116,6 +116,26 @@ export const StyledManualEntry = styled.form`
   gap: ${({ theme }) => theme.space[1]};
 `;
 
+/**
+ * Why a typed coordinate was not taken, on a card just above the strip and out
+ * of its flow: the strip is pinned by its bottom edge and grows upward, so
+ * anything in its flow moves the fields and the set button under the pointer.
+ */
+export const StyledManualRefusal = styled.div`
+  position: absolute;
+  bottom: calc(100% + ${({ theme }) => theme.space[1]});
+  left: 0;
+  width: max-content;
+  max-width: 100%;
+  padding: ${({ theme }) => theme.space[1]} ${({ theme }) => theme.space[2]};
+  font-size: ${({ theme }) => theme.fontSize.xxs};
+  color: ${({ theme }) => theme.color["danger"]};
+  background-color: ${({ theme }) => theme.color["white"]};
+  border: 1px solid ${({ theme }) => theme.color["gray"][400]};
+  border-radius: ${({ theme }) => theme.borderRadius["sm"]};
+  box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
+`;
+
 export type MapToggleTone = "idle" | "open" | "set" | "armed";
 
 /**
@@ -177,6 +197,12 @@ export const StyledLayersToggle = styled(StyledMapToggle).attrs<{ $open: boolean
   $slot: 0,
   $tone: $open ? "open" : "idle",
 }))<{ $open: boolean }>``;
+
+/** Starts a new Location, in the slot under the drawing tool. */
+export const StyledNewLocationToggle = styled(StyledMapToggle).attrs({
+  $slot: 3,
+  $tone: "idle",
+})``;
 
 export const StyledLayersPanel = styled.div`
   position: absolute;

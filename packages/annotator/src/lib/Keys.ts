@@ -918,6 +918,7 @@ export default class Keys {
     // - F5
     // - Cmd+R / Ctrl+R (including with Shift, e.g. hard reload)
     // - Cmd+Shift+F (hide browser header)
+    // - Cmd+L / Ctrl+L (focus the address bar)
     // - every Ctrl+Cmd combo, which macOS keeps for itself (Ctrl+Cmd+F full screen)
     if (
       (e.ctrlKey && e.metaKey) ||
@@ -925,6 +926,8 @@ export default class Keys {
       e.key === "F5" ||
       // refresh mac
       (e.key === "r" && (e.metaKey || e.ctrlKey)) ||
+      // address bar
+      (e.code === "KeyL" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) ||
       // access dev tools mac
       // Use `code` instead of `key` because `key` can vary by layout/case.
       (e.code === "KeyI" && e.metaKey && e.altKey) ||

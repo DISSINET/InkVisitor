@@ -3,16 +3,18 @@ import { mergeDeep } from "@common/functions";
 import Audit from "@models/audit/audit";
 import Entity from "@models/entity/entity";
 import { ResponseEntity, ResponseEntityDetail } from "@models/entity/response";
+import { ResponseEntityRelations } from "@models/entity/response-relations";
 import { ResponseSearch } from "@models/entity/response-search";
 import { ResponseTooltip } from "@models/entity/response-tooltip";
 import { getEntityClass, getRelationClass } from "@models/factory";
+import { getClassifiedUnder } from "@models/relation/classified-under";
 import { copyRelations } from "@models/relation/functions";
 import Relation from "@models/relation/relation";
 import { getAuditByEntityId } from "@modules/audits";
 import { getNodeExpansionIds } from "@service/query/node-expansion";
 import QuerySearch from "@service/query/search";
 import { findEntityById } from "@service/shorthands";
-import { EntityEnums, RelationEnums } from "@inkvisitor/shared/enums";
+import { EntityEnums, RelationEnums, UserEnums } from "@inkvisitor/shared/enums";
 import {
   EntityTooltip,
   IEntity,
@@ -20,16 +22,19 @@ import {
   IPropSpec,
   IReference,
   IResourceData,
+  IResponseClassifiedUnder,
   IResponseDetail,
   IResponseEntity,
   IResponseEntityExpansion,
   IResponseGeneric,
   ITerritory,
-  IUser,
+  IResponseQueryUser,
   Relation as RelationType,
   RequestSearch,
   AuditScope,
   EXPANSION_RESPONSE_MAX,
+  CLASSIFIED_UNDER_MAX_CONCEPTS,
+  IResponseEntityRelations,
 } from "@inkvisitor/shared/types";
 import {
   AuditDoesNotExist,
@@ -43,25 +48,75 @@ import {
   PermissionDeniedError,
   TerritoryDoesNotExits,
 } from "@inkvisitor/shared/types/errors";
-import { IRequestQuery, IRequestQueryExport } from "@inkvisitor/shared/types/request-query";
+import {
+  IRequestQuery,
+  IRequestQueryExport,
+  IRequestQueryExportJson,
+} from "@inkvisitor/shared/types/request-query";
 import { IBatchSetAttributeChanges } from "@inkvisitor/shared/types/request-batch";
 import { Explore } from "@inkvisitor/shared/types/query";
 import { IRequestSearch } from "@inkvisitor/shared/types/request-search";
 import Document from "@models/document/document";
 import Territory from "@models/territory/territory";
-import { IResponseQuery } from "@inkvisitor/shared/types/response-query";
-
 import {
-  EventType,
-  EXPLORE_STATS_ENTITY_LIMIT,
-} from "@inkvisitor/shared/types/stats";
+  IResponseQuery,
+  IResponseQueryExportJson,
+} from "@inkvisitor/shared/types/response-query";
+
+import { EventType } from "@inkvisitor/shared/types/stats";
+import { storage } from "@service/storage";
 import { Router } from "express";
 import { IRequest } from "src/custom_typings/request";
 import { asyncRouteHandler } from "../index";
-import User from "@models/user/user";
 import { randomUUID } from "crypto";
 
 export default Router()
+  /**
+   * @openapi
+   * /entities/classified-under:
+   *   get:
+   *     description: Returns the entities classified under the given Concepts, or under a subclass or a synonym of one, and how each got there. Declared before /entities/{entityId}, which would take it for an id.
+   *     tags:
+   *       - entities
+   *     parameters:
+   *       - in: query
+   *         name: concepts
+   *         schema:
+   *           type: string
+   *         required: true
+   *         description: comma-separated ids of the Concepts to ask about, in the order the result keeps
+   *     responses:
+   *       200:
+   *         description: Returns IResponseClassifiedUnder
+   */
+  .get(
+    "/classified-under",
+    asyncRouteHandler<IResponseClassifiedUnder>(
+      async (request: IRequest<unknown, unknown, { concepts?: string | string[] }>) => {
+        // a query string can also parse into an object (`concepts[a]=b`), which
+        // is no list of ids
+        const given = ([] as unknown[]).concat(request.query.concepts ?? []);
+        if (given.some((one) => typeof one !== "string")) {
+          throw new BadParams("concepts has to be a comma-separated list of ids");
+        }
+        const asked = (given as string[])
+          .reduce<string[]>((all, one) => all.concat(one.split(",")), [])
+          .map((id) => id.trim())
+          .filter(Boolean);
+
+        if (!asked.length) {
+          throw new BadParams("concepts has to be set");
+        }
+        if (asked.length > CLASSIFIED_UNDER_MAX_CONCEPTS) {
+          throw new BadParams(
+            `at most ${CLASSIFIED_UNDER_MAX_CONCEPTS} concepts can be asked about at once`
+          );
+        }
+
+        return getClassifiedUnder(request.db.connection, asked);
+      }
+    )
+  )
   /**
    * @openapi
    * /entities/{entityId}:
@@ -360,6 +415,14 @@ export default Router()
 
         if (!restoration.canBeCreatedByUser(request.getUserOrFail())) {
           throw new PermissionDeniedError("entity cannot be restored");
+        }
+
+        // the territory of a statement or the parent of a territory may have
+        // been deleted since the snapshot was taken
+        const snapshotData = snapshot.data as { territory?: { territoryId?: string }; parent?: { territoryId?: string } | false } | undefined;
+        const territoryId = snapshotData?.territory?.territoryId || (snapshotData?.parent || undefined)?.territoryId;
+        if (territoryId && !(await findEntityById(request.db, territoryId))) {
+          throw new TerritoryDoesNotExits(`territory ${territoryId} was not found`, territoryId);
         }
 
         await request.db.lock();
@@ -754,6 +817,45 @@ export default Router()
   )
   /**
    * @openapi
+   * /entities/{entityId}/used-relations:
+   *   get:
+   *     description: Returns the entity with its relations and the entities they point to - the relations part of the detail
+   *     tags:
+   *       - entities
+   *     parameters:
+   *       - in: path
+   *         name: entityId
+   *         schema:
+   *           type: string
+   *         required: true
+   *         description: ID of the entity entry
+   *     responses:
+   *       200:
+   *         description: Returns IResponseEntityRelations object for entity entry
+   */
+  .get(
+    "/:entityId/used-relations",
+    asyncRouteHandler<IResponseEntityRelations>(async (request: IRequest<{ entityId: string }>) => {
+      const entityId = request.params.entityId;
+
+      if (!entityId) {
+        throw new BadParams("entity id has to be set");
+      }
+
+      const entityData = await findEntityById(request.db, entityId);
+      if (!entityData) {
+        throw new EntityDoesNotExist(`entity ${entityId} was not found`, entityId);
+      }
+
+      const response = new ResponseEntityRelations(getEntityClass({ ...entityData }));
+
+      await response.prepare(request);
+
+      return response;
+    })
+  )
+  /**
+   * @openapi
    * /entities/{entityId}/relations:
    *   get:
    *     description: Retrieves relations linked to the entity, optionally filtered by relation type. By default (forward=true) only forward relations are returned - for asymmetrical relations those where the entity is the subject (entityIds[0]). Pass forward=false to return relations in both directions.
@@ -987,7 +1089,7 @@ export default Router()
           total: entityIds.length,
           expansion: querySearch.expansionCounts,
           stats,
-          statsEntityLimit: EXPLORE_STATS_ENTITY_LIMIT,
+          statsEntityLimit: storage.audits.entityIdsLimit,
         };
       }
 
@@ -1028,14 +1130,22 @@ export default Router()
 
       const results = await querySearch.getResults(request.db.connection, rowIndices);
 
+      const exportColumns =
+        explore.view.mode === Explore.EViewMode.Table ? explore.view.columns : [];
+
       // create csv text
       const tsvBodyRows = results
         .map((result) => {
           const rEntity = result.entity;
           const rowColValues: string[] = [parseColumnValue(rEntity)];
 
-          Object.values(result.columnData).forEach((columnValue) => {
-            if (columnValue instanceof Array) {
+          // columnData has no key for an empty Created by or Parent Territory cell, so the row
+          // follows the header columns to keep every cell under its own header
+          exportColumns.forEach((column) => {
+            const columnValue = result.columnData[column.id];
+            if (columnValue === undefined) {
+              rowColValues.push("");
+            } else if (columnValue instanceof Array) {
               rowColValues.push(
                 columnValue.map((columnValuePart) => parseColumnValue(columnValuePart)).join(",")
               );
@@ -1047,13 +1157,50 @@ export default Router()
         })
         .join("\n");
 
-      const exportColumns =
-        explore.view.mode === Explore.EViewMode.Table ? explore.view.columns : [];
       const tsvHeader =
         "result\t" + exportColumns.map((c) => c.name).join("\t");
 
       return { tsvText: tsvHeader + "\n" + tsvBodyRows };
     })
+  )
+
+  .post(
+    "/query-export-json",
+    asyncRouteHandler<IResponseQueryExportJson>(
+      async (request: IRequest<undefined, IRequestQueryExportJson>) => {
+        // admins pass the ACL on every route, so owner-only is decided here
+        if (!request.getUserOrFail().hasRole([UserEnums.Role.Owner])) {
+          throw new PermissionDeniedError("the JSON export is for the owner only");
+        }
+        const { entityIds } = request.body;
+        if (!Array.isArray(entityIds) || entityIds.length === 0) {
+          throw new BadParams("entityIds array must be provided");
+        }
+
+        const conn = request.db.connection;
+        const entities = await Entity.findEntitiesByIds(conn, entityIds);
+        const ids = entities.map((entity) => entity.id);
+        // two Resources may share a document
+        const documentIds = new Set<string>();
+        for (const entity of entities) {
+          const documentId =
+            entity.class === EntityEnums.Class.Resource
+              ? (entity.data as IResourceData).documentId
+              : undefined;
+          if (documentId) {
+            documentIds.add(documentId);
+          }
+        }
+
+        const relations = await Relation.findForEntities(conn, ids);
+        const audits = (await Audit.getAllForMany(conn, AuditScope.Entity, ids)).concat(
+          await Audit.getAllRelationAuditsForEntities(conn, ids),
+          await Audit.getAllForMany(conn, AuditScope.Document, [...documentIds])
+        );
+
+        return { entities, relations, audits };
+      }
+    )
   )
 
   .post(
@@ -1666,7 +1813,7 @@ export default Router()
     })
   );
 
-const parseColumnValue = (columnValue: string | IEntity | number | string | IUser) => {
+const parseColumnValue = (columnValue: string | number | IEntity | IResponseQueryUser) => {
   if (typeof columnValue === "string") {
     return columnValue;
   }
@@ -1676,9 +1823,8 @@ const parseColumnValue = (columnValue: string | IEntity | number | string | IUse
   if ("class" in columnValue && "labels" in columnValue) {
     return `(${columnValue.class}):${columnValue.labels[0]}[${columnValue.id}]`;
   }
-  if (columnValue instanceof User) {
+  if ("name" in columnValue) {
     return columnValue.name;
-  } else {
-    return "unknown value";
   }
+  return "unknown value";
 };

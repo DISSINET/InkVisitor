@@ -71,9 +71,13 @@ export const HintLayer: React.FC = () => {
 
   const lines = text.split("\n").filter(Boolean);
   return (
+    // pointer events pass through: a hint is text to read, never a target. The
+    // tooltip stays mounted while the pointer is over its card, so a card that
+    // took the pointer would outlive its hint, unseen, over the control beneath
     <Tooltip
       visible={!!anchor && lines.length > 0}
       referenceElement={anchor}
+      passThrough
       position="bottom"
       content={
         lines.length ? (

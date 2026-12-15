@@ -4,19 +4,27 @@ import {
   dropdownWildCard,
   entitiesDictKeys,
 } from "@inkvisitor/shared/dictionaries/entity";
+import { NEARBY_SUGGESTIONS_LIMIT } from "@inkvisitor/shared/constants";
 import { EntityEnums, UserEnums } from "@inkvisitor/shared/enums";
-import { IEntity, IResponseEntity, IStatement, ITerritory } from "@inkvisitor/shared/types";
+import {
+  IEntity,
+  IResponseBookmarkFolder,
+  IResponseEntity,
+  IStatement,
+  ITerritory,
+} from "@inkvisitor/shared/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STATEMENT_LABEL_NOT_RECOMMENDED, wildCardChar } from "Theme/constants";
+import { draftsNamed } from "./draftsNamed";
 import api from "api";
-import { Suggester, Button } from "components";
+import { Suggester, Button, IconWithTooltip } from "components";
 import { CEntity, InstTemplate } from "constructors";
 import { useDebounce, useDetailPanelReveal, useEntityEditing, useSearchParams } from "hooks";
 import { useValueDropCopy } from "hooks/useValueDropCopy";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useDrop } from "react-dnd";
-import { FaHome } from "react-icons/fa";
 import { LuScanSearch } from "react-icons/lu";
+import { IcoAnchor, IcoHome } from "Theme/icons";
 import {
   ButtonSize,
   EntityColors,
@@ -28,7 +36,8 @@ import {
 import { deepCopy } from "utils/utils";
 import { canCreateEntities, copiesDroppedValue } from "utils/valueDropCopy";
 import { AddTerritoryModal, EntityCreateModal } from "..";
-import { useUserQuery } from "hooks/react-query";
+import { useBookmarksQuery, useUserQuery } from "hooks/react-query";
+import { AnchoredNearbyContext, anchoredMatchingTyped } from "./anchoredNearby";
 
 interface EntitySuggesterProps {
   categoryTypes?: EntityEnums.Class[];
@@ -86,6 +95,10 @@ interface EntitySuggesterProps {
   // highlights the elvl group while the suggester is focused)
   onFocusChange?: (isFocused: boolean) => void;
   preSuggestions?: IEntity[];
+  // listed in the given order above the search hits, whatever is typed, each
+  // marked with the home icon. A suggester without them lists the entities of
+  // AnchoredNearbyContext in their place, which the Editor provides.
+  prioritySuggestions?: IEntity[];
 
   disableCreate?: boolean;
   disableTemplateInstantiation?: boolean;
@@ -117,6 +130,23 @@ interface EntitySuggesterProps {
   clearableInput?: boolean;
   onEmptyAddButtonClick?: () => void;
 }
+
+// the best ranked matches only: a two-letter prefix matches thousands of
+// entities, megabytes per keystroke. It leaves room for the rows the
+// suggester filters out itself (rights, used actants, templates).
+const SUGGESTIONS_SEARCH_LIMIT = 200;
+
+/** every bookmarked entity once, in folder order */
+const bookmarkedEntities = (folders: IResponseBookmarkFolder[]): IEntity[] => {
+  const byId = new Map<string, IEntity>();
+  for (const entity of folders.flatMap((folder) => folder.entities)) {
+    if (!byId.has(entity.id)) {
+      byId.set(entity.id, entity);
+    }
+  }
+  return [...byId.values()];
+};
+
 /**
  * Internal heavy component. Use the wrapper export below to optionally defer mounting.
  */
@@ -155,6 +185,7 @@ const EntitySuggesterFull: React.FC<
   rightContent,
   onFocusChange,
   preSuggestions,
+  prioritySuggestions,
 
   disableCreate: disableCreateProp = false,
   disableTemplateInstantiation: disableTemplateInstantiationProp = false,
@@ -182,8 +213,8 @@ const EntitySuggesterFull: React.FC<
 }) => {
   // where creating an entity would write too early (the JSON import's drafts),
   // no entity is created and no template is linked or instantiated
-  const { createsEntities } = useEntityEditing();
-  const disableCreate = disableCreateProp || !createsEntities;
+  const { createsEntities, createDraft, drafts } = useEntityEditing();
+  const disableCreate = disableCreateProp || (!createsEntities && !createDraft);
   const disableTemplateInstantiation = disableTemplateInstantiationProp || !createsEntities;
   const disableTemplatesAccept = disableTemplatesAcceptProp || !createsEntities;
 
@@ -215,10 +246,9 @@ const EntitySuggesterFull: React.FC<
   }, [categoryTypes]);
 
   // Seed the class selection on mount and whenever the allowed classes change
-  // (an edge switch or a root-class change). It deliberately does NOT depend on
-  // initCategory: picking the wildcard clears the node's entityClasses, which
-  // flips initCategory back to a concrete class, and re-seeding on that would
-  // overwrite the wildcard the user just chose.
+  // (an edge switch or a root-class change). initCategory is only the seed: the
+  // suggester owns the selection afterwards, so a later initCategory leaves the
+  // class the user picked in place.
   useEffect(() => {
     const seed =
       initCategory ??
@@ -239,6 +269,10 @@ const EntitySuggesterFull: React.FC<
   // get user data
   const userRole = getStoredUserRole();
   const { data: user } = useUserQuery();
+
+  // the bookmarks load on the first right click into the input
+  const [bookmarksOpened, setBookmarksOpened] = useState(false);
+  const { data: bookmarkFolders } = useBookmarksQuery(bookmarksOpened);
 
   // Suggesions query
   const {
@@ -261,6 +295,7 @@ const EntitySuggesterFull: React.FC<
             ? undefined
             : (selectedCategory as EntityEnums.Class),
         excluded: excludedEntityClasses.length ? excludedEntityClasses : undefined,
+        limit: SUGGESTIONS_SEARCH_LIMIT,
       });
 
       return filterSuggestions(resSuggestions.data ?? []);
@@ -284,16 +319,20 @@ const EntitySuggesterFull: React.FC<
     staleTime: Infinity,
   });
 
-  const filterSuggestions = (suggestions: IResponseEntity[]) => {
+  const filterSuggestions = (suggestions: IResponseEntity[]) =>
+    filterSuggestionsInOrder(
+      deepCopy(suggestions).sort((a, b) => {
+        if (a.status === EntityEnums.Status.Discouraged) {
+          return 1;
+        } else {
+          return -1;
+        }
+      }),
+    );
+
+  const filterSuggestionsInOrder = (suggestions: IResponseEntity[]) => {
     return (
-      deepCopy(suggestions)
-        .sort((a, b) => {
-          if (a.status === EntityEnums.Status.Discouraged) {
-            return 1;
-          } else {
-            return -1;
-          }
-        })
+      suggestions
         .filter((s) =>
           filterEditorRights &&
           userRole !== UserEnums.Role.Admin &&
@@ -316,15 +355,18 @@ const EntitySuggesterFull: React.FC<
         )
         .filter((s) => categoryTypes.includes(s.class))
         .map((entity: IEntity) => {
-          const icons: React.ReactNode[] = [];
-
-          if (territoryActantIds?.includes(entity.id)) {
-            icons.push(<FaHome key={entity.id} size={12} />);
-          }
-
           return {
             entity: entity,
-            icons: icons,
+            icons: territoryActantIds?.includes(entity.id)
+              ? {
+                  home: (
+                    <IconWithTooltip
+                      icon={<IcoHome size={12} />}
+                      tooltipLabel="Used in this territory"
+                    />
+                  ),
+                }
+              : {},
           };
         })
     );
@@ -348,6 +390,10 @@ const EntitySuggesterFull: React.FC<
     onPicked(entity);
     if (!disableCleanTypedAfterCreate) {
       handleClean();
+    }
+    // a draft opens where the drafts are, and nothing stored changed
+    if (createDraft) {
+      return;
     }
     if (openDetailOnCreate && entity.class !== EntityEnums.Class.Value) {
       openCreatedInDetail(entity.id);
@@ -383,7 +429,12 @@ const EntitySuggesterFull: React.FC<
         newCreated.label,
         newCreated.detail,
       );
-      entityCreateMutation.mutate(newEntity);
+      if (createDraft) {
+        createDraft(newEntity);
+        onMutationSuccess(newEntity);
+      } else {
+        entityCreateMutation.mutate(newEntity);
+      }
     }
   };
 
@@ -454,7 +505,8 @@ const EntitySuggesterFull: React.FC<
       entityClass: item.entityClass,
       categoryTypes,
       reuseDroppedValue,
-      canCreate: canCreateEntities(getStoredUserRole(), disableCreate),
+      // a copy of a dropped Value is written to the database at once
+      canCreate: canCreateEntities(getStoredUserRole(), disableCreate || !createsEntities),
     });
 
   const handleDropped = async (newDropped: EntityDragItem, instantiateTemplate?: boolean) => {
@@ -525,14 +577,79 @@ const EntitySuggesterFull: React.FC<
     return filteredSuggestions;
   };
 
+  const anchoredNearby = useContext(AnchoredNearbyContext);
+  // the list is cut after the class filter, so a suggester narrowed to one
+  // class still lists its closest entities
+  const priorityRows = filterSuggestionsInOrder(
+    getClassFilteredPreSuggestions(
+      prioritySuggestions ?? anchoredMatchingTyped(anchoredNearby ?? [], typed),
+    ),
+  )
+    .slice(0, NEARBY_SUGGESTIONS_LIMIT)
+    .map((suggestion) => ({
+      ...suggestion,
+      icons: prioritySuggestions
+        ? {
+            home: (
+              <IconWithTooltip
+                icon={<IcoHome size={12} />}
+                tooltipLabel="Used in the statements nearby"
+              />
+            ),
+          }
+        : // the home icon of an entity used in the territory stays beside it
+          {
+            ...suggestion.icons,
+            anchor: (
+              <IconWithTooltip
+                icon={<IcoAnchor size={12} />}
+                tooltipLabel="Anchored in the text nearby"
+              />
+            ),
+          },
+    }));
+
+  // the drafts come first; an appended draft is listed as the drafts hold it,
+  // not as stored
+  const typedDrafts =
+    drafts && debouncedTyped.length > 1
+      ? draftsNamed(
+          drafts,
+          debouncedTyped,
+          selectedCategory === dropdownWildCard.value ? undefined : selectedCategory,
+          excludedEntityClasses,
+        )
+      : [];
+  const typedSuggestions = typedDrafts.length
+    ? [
+        ...filterSuggestionsInOrder(
+          typedDrafts.map((entity) => ({ ...entity, right: UserEnums.RoleMode.Write })),
+        ),
+        ...(suggestions ?? []).filter(
+          ({ entity }) => !typedDrafts.some((typedDraft) => typedDraft.id === entity.id),
+        ),
+      ]
+    : suggestions;
+
+  const preRows =
+    preSuggestions && filterSuggestions(getClassFilteredPreSuggestions(preSuggestions));
+  // on an empty input the pre-suggestions follow the priority rows in one list,
+  // which leaves out the entities listed twice
+  const listsPreRows = !!preRows && priorityRows.length > 0 && typed.length === 0;
+
   return selectedCategory && allCategories && user ? (
     <>
       <Suggester
         isFetching={isFetchingStatement}
-        suggestions={suggestions || []}
-        preSuggestions={
-          preSuggestions && filterSuggestions(getClassFilteredPreSuggestions(preSuggestions))
+        suggestions={listsPreRows ? preRows : typedSuggestions || []}
+        prioritySuggestions={priorityRows}
+        preSuggestions={listsPreRows ? undefined : preRows}
+        contextSuggestions={
+          bookmarkFolders &&
+          filterSuggestions(getClassFilteredPreSuggestions(bookmarkedEntities(bookmarkFolders)))
         }
+        contextEmptyNote="no bookmarks to pick here"
+        onContextOpen={() => setBookmarksOpened(true)}
         placeholder={
           statementLabelHint && selectedCategory === EntityEnums.Class.Statement
             ? STATEMENT_LABEL_NOT_RECOMMENDED
@@ -584,6 +701,12 @@ const EntitySuggesterFull: React.FC<
         }}
         isWrongDropCategory={isWrongDropCategory}
         disableCreate={disableCreate}
+        // the import leaves Statements out, so a draft can only point at a stored one
+        createBlockedReason={
+          createDraft && selectedCategory === EntityEnums.Class.Statement
+            ? "Statements can't be created in the import; pick one from the search"
+            : undefined
+        }
         disableButtons={disableButtons}
         disableEnter={disableEnter}
         inputWidth={inputWidth}

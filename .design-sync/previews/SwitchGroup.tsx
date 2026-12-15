@@ -1,5 +1,5 @@
 import React from "react";
-import { Button, SwitchGroup } from "dissinet.ddb.client";
+import { Button, ButtonSize, SwitchGroup } from "dissinet.ddb.client";
 
 // Segments in a SwitchGroup must render transparent so the sliding pill shows
 // through — noBorder + noBackground + inverted, with the active segment's
@@ -13,7 +13,7 @@ export const Default = () => (
         key={period}
         label={period}
         shape="rounded-sm"
-        size="M"
+        size={ButtonSize.Medium}
         noBorder
         inverted
         noBackground
@@ -35,7 +35,7 @@ export const Column = () => (
         key={unit}
         label={unit}
         shape="rounded-sm"
-        size="S"
+        size={ButtonSize.Small}
         noBorder
         inverted
         noBackground
@@ -57,7 +57,7 @@ export const CustomPillColor = () => (
         key={agg}
         label={agg}
         shape="rounded-sm"
-        size="M"
+        size={ButtonSize.Medium}
         noBorder
         inverted
         noBackground
@@ -77,7 +77,7 @@ export const BorderedOnLightBackground = () => (
         key={period}
         label={period}
         shape="rounded-sm"
-        size="M"
+        size={ButtonSize.Medium}
         noBorder
         inverted
         noBackground

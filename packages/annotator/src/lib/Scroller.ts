@@ -125,7 +125,6 @@ class Scroller {
   onRunnerMouseDown(e: MouseEvent) {
     e.stopPropagation();
     this.dragging = true;
-    document.body.style.cursor = "move";
     this.runnerDragStart = e.clientY;
 
     this.runnerClickRelPosition =
@@ -196,7 +195,6 @@ class Scroller {
     }
 
     this.dragging = false;
-    document.body.style.cursor = "initial";
 
     document.removeEventListener("mousemove", this.onMouseMove.bind(this));
     this.focusMainCanvas();

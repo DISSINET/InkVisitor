@@ -15,7 +15,15 @@ const ToastWithLink: React.FC<ToastWithLink> = ({
   return (
     <StyledWrap>
       <div>{children}</div>
-      <StyledLink href={`#`} onClick={onLinkClick}>
+      <StyledLink
+        href={`#`}
+        onClick={(e) => {
+          // the url hash holds the open territory, statement and detail tabs,
+          // so following "#" would read back as all of them closed
+          e.preventDefault();
+          onLinkClick();
+        }}
+      >
         {linkText}
       </StyledLink>
     </StyledWrap>

@@ -15,6 +15,7 @@ import {
   IResponseBookmarkFolder,
   IResponseDetail,
   IResponseEntity,
+  IResponseClassifiedUnder,
   IResponseEntityExpansion,
   IResponseGeneric,
   IResponsePermission,
@@ -34,19 +35,36 @@ import {
   Query,
   Relation,
   RequestPermissionUpdate,
+  IResponseEntityRelations,
 } from "@inkvisitor/shared/types";
 import * as errors from "@inkvisitor/shared/types/errors";
 import { Explore } from "@inkvisitor/shared/types/query";
+import { IResponseQueryExportJson } from "@inkvisitor/shared/types/response-query";
 import { ExpansionGroup } from "@inkvisitor/shared/types/response-entity-expansion";
 import { IRequestSearch } from "@inkvisitor/shared/types/request-search";
 import { ISetting, ISettingGroup } from "@inkvisitor/shared/types/settings";
 import { MAX_DOCUMENTS_EXPORT_BATCH } from "@inkvisitor/shared/constants";
 import { defaultPing } from "Theme/constants";
-import axios, { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
+import axios, {
+  AxiosError,
+  AxiosHeaders,
+  AxiosInstance,
+  AxiosRequestConfig,
+  AxiosResponse,
+  InternalAxiosRequestConfig,
+} from "axios";
 import { toast } from "react-toastify";
 import io, { Socket } from "socket.io-client";
 import { v4 as uuidv4 } from "uuid";
+import { ErrorToast } from "components/basic/Toast/ErrorToast";
 import { buildDocumentsZip } from "utils/documentExportZip";
+import { buildExplorerJsonExport } from "utils/explorerJsonExport";
+import packageJson from "../package.json";
+import {
+  formatRequestErrorDetails,
+  readApiErrorPayload,
+  readRequestError,
+} from "utils/requestError";
 import { storeRedirectTargetFromWindow } from "utils/redirectAfterLogin";
 import {
   clearStoredUser,
@@ -63,6 +81,11 @@ import {
 
 interface IApiOptions extends AxiosRequestConfig<any> {
   ignoreErrorToast: boolean;
+}
+
+// marks the single retry of a GET that came back as HTML, so it is never retried again
+interface HtmlRetryConfig extends InternalAxiosRequestConfig {
+  htmlRetried?: boolean;
 }
 
 // Mirrors @service/dbStats.IDbStats on the server side.
@@ -97,6 +120,17 @@ type IFilterDocuments = {
  */
 export const HTML_CAPTURE_STORAGE_KEY = "inkvisitor:htmlResponseCaptures";
 export const HTML_CAPTURE_EVENT = "inkvisitor:html-capture";
+
+// parallel requests all receive the same proxy page, so one shared id keeps the
+// burst to a single toast while it is on screen
+const HTML_RESPONSE_TOAST_ID = "html-response";
+
+/** Local time as 2026-11-24_17-02-03: no spaces, commas or slashes, and file names sort by date. */
+const fileNameTimestamp = (date: Date) => {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${day}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+};
 
 const triggerDownload = (blob: Blob, fileName: string) => {
   const url = window.URL.createObjectURL(blob);
@@ -274,13 +308,13 @@ class Api {
         config.headers["x-inkvisitor-socket-id"] = socketId;
       }
 
-      // Bust browser/proxy cache for URLs that previously returned HTML
+      // A proxy error page sent as a cacheable 200 stays in the browser cache under
+      // the request URL. no-cache on that same URL skips the stored copy and stores
+      // the fresh response over it; a cache-busting query param would leave it there.
       const path = config.url || "";
       if (this.poisonedPaths.has(path)) {
         config.headers["Cache-Control"] = "no-cache";
         config.headers["Pragma"] = "no-cache";
-        const separator = path.includes("?") ? "&" : "?";
-        config.url = `${path}${separator}_cb=${Date.now()}`;
       }
 
       return config;
@@ -352,7 +386,7 @@ class Api {
    * Axios then leaves the raw string in response.data (silent JSON parse). Callers assume
    * objects and crash — coerce that to a failed request instead.
    */
-  private rejectIfNonJsonApiBody(response: AxiosResponse): AxiosResponse | Promise<never> {
+  private rejectIfNonJsonApiBody(response: AxiosResponse): AxiosResponse | Promise<AxiosResponse> {
     const rt = response.config?.responseType;
     if (rt === "blob" || rt === "arraybuffer" || rt === "document" || rt === "stream") {
       return response;
@@ -377,13 +411,24 @@ class Api {
     ) {
       this.captureHtmlResponse(response);
       this.poisonedPaths.add(response.config?.url || "");
+
+      // The HTML may be a stale copy from the browser cache. One immediate GET retry
+      // goes out with no-cache (see the request interceptor), so a healthy server
+      // answers it and its response replaces the cached copy for later page loads.
+      const config = response.config as HtmlRetryConfig | undefined;
+      if (config && config.method === "get" && !config.htmlRetried) {
+        const headers = new AxiosHeaders(config.headers);
+        // the retry is a separate request in proxy and server logs, so it gets its own id
+        headers.delete("x-inkvisitor-request-id");
+        return this.connection.request({ ...config, headers, htmlRetried: true } as HtmlRetryConfig);
+      }
+
       toast.error(
-        <div>
-          Server returned HTML instead of JSON
-          <p style={{ fontSize: "1rem" }}>
-            This may indicate a service overload or missing database index
-          </p>
-        </div>,
+        <ErrorToast
+          title={errors.HtmlResponseError.title}
+          message={errors.HtmlResponseError.message}
+        />,
+        { toastId: HTML_RESPONSE_TOAST_ID },
       );
       return Promise.reject(
         new AxiosError(
@@ -409,8 +454,10 @@ class Api {
         return this.rejectIfNonJsonApiBody(response);
       },
       (error: AxiosError) => {
+        // a cancelled request was aborted by the app's own code, so nothing failed
+        const cancelled = axios.isCancel(error);
         //@ts-ignore
-        if (!error.config?.ignoreErrorToast) {
+        if (!error.config?.ignoreErrorToast && !cancelled) {
           // Any status codes that falls outside the range of 2xx cause this function to trigger
           // Do something with response error
           if (this.shouldShowErrorToast(error)) {
@@ -474,6 +521,11 @@ class Api {
     return this.ping;
   }
 
+  /** The socket lost the server (-1) or cannot reach it (-2). */
+  isServerDown(): boolean {
+    return this.ping === -1 || this.ping === -2;
+  }
+
   getDbStats(): IDbStats | null {
     return this.dbStats;
   }
@@ -490,96 +542,40 @@ class Api {
   }
 
   handleError = (err: any | AxiosError) => {
-    if (axios.isAxiosError(err)) {
-      if (err.code === AxiosError.ECONNABORTED || err.code === AxiosError.ETIMEDOUT) {
-        return new errors.TimeoutError();
-      }
-      if (err.response?.status === 503) {
-        return new errors.NetworkError();
-      }
-      if (err.response?.status === 413) {
-        return new errors.RequestTooLargeError();
-      }
-      const data = err.response?.data;
-      if (typeof data === "string") {
-        return new errors.NetworkError();
-      }
-      return data || new errors.NetworkError();
-    } else {
-      return new errors.NetworkError();
+    // a cancelled request stays recognisable to callers through axios.isCancel
+    if (axios.isCancel(err)) {
+      return err;
     }
+    // callers read fields of our server's own error body, such as its data
+    const data = axios.isAxiosError(err) ? err.response?.data : undefined;
+    if (readApiErrorPayload(data)) {
+      return data;
+    }
+    const { signature } = readRequestError(err);
+    if (signature.error === errors.ClientError.TYPE) {
+      // eslint-disable-next-line no-console
+      console.error(err);
+    }
+    return errors.getErrorByCode(signature);
   };
 
-  responseToError(responseData: unknown): errors.IErrorSignature {
-    const out: errors.IErrorSignature = {
-      error: "",
-      message: "",
-    };
-
-    const fillFromApiErrorPayload = (data: unknown): boolean => {
-      if (
-        data &&
-        typeof data === "object" &&
-        typeof (data as { error?: unknown }).error === "string"
-      ) {
-        out.error = (data as { error: string }).error;
-        const msg = (data as { message?: unknown }).message;
-        out.message = typeof msg === "string" ? msg : "";
-        return true;
-      }
-      return false;
-    };
-
-    if (responseData instanceof AxiosError) {
-      const ax = responseData;
-      if (ax.code === AxiosError.ECONNABORTED || ax.code === AxiosError.ETIMEDOUT) {
-        out.error = errors.TimeoutError.TYPE;
-        return out;
-      }
-      if (ax.code === AxiosError.ERR_NETWORK || ax.code === AxiosError.ERR_BAD_RESPONSE) {
-        out.error = errors.NetworkError.TYPE;
-        return out;
-      }
-      if (ax.response?.status === 413) {
-        out.error = errors.RequestTooLargeError.TYPE;
-        return out;
-      }
-      const d = ax.response?.data;
-      if (typeof d === "string") {
-        out.error = errors.NetworkError.TYPE;
-        return out;
-      }
-      if (fillFromApiErrorPayload(d)) {
-        return out;
-      }
-      return out;
-    }
-
-    const wrapped = responseData as { response?: { data?: unknown } } | null | undefined;
-    const nested = wrapped?.response?.data;
-    if (nested === undefined || nested === null) {
-      return out;
-    }
-    if (typeof nested === "string") {
-      out.error = errors.NetworkError.TYPE;
-      return out;
-    }
-    fillFromApiErrorPayload(nested);
-    return out;
-  }
-
   showErrorToast(err: any) {
-    const hydratedError = errors.getErrorByCode(this.responseToError(err));
+    const { signature, reportable } = readRequestError(err);
+    const hydratedError = errors.getErrorByCode(signature);
+    const details = reportable
+      ? formatRequestErrorDetails(err, signature, new Date(), window.location.href)
+      : undefined;
 
     // delay is necessary to resolve toast duplicities before firing the toast
     setTimeout(() => {
       toast.error(
-        <div>
-          {hydratedError.title}
-          {hydratedError.message ? (
-            <p style={{ fontSize: "1rem" }}>{hydratedError.message}</p>
-          ) : null}
-        </div>,
+        <ErrorToast
+          title={hydratedError.title}
+          message={hydratedError.message}
+          details={details}
+        />,
+        // time to read the error and reach the copy button
+        details ? { autoClose: 10000 } : undefined,
       );
     }, 50);
   }
@@ -1038,6 +1034,18 @@ class Api {
     }
   }
 
+  async entityUsedRelationsGet(
+    entityId: string,
+    options?: IApiOptions,
+  ): Promise<AxiosResponse<IResponseEntityRelations>> {
+    try {
+      const response = await this.connection.get(`/entities/${entityId}/used-relations`, options);
+      return response;
+    } catch (err) {
+      throw this.handleError(err);
+    }
+  }
+
   /**
    * Tree
    * Tree container
@@ -1080,7 +1088,7 @@ class Api {
 
       const tsvText = response.data.tsvText;
 
-      const dateStamp = new Date().toLocaleString();
+      const dateStamp = fileNameTimestamp(new Date());
       let fileName = `query-${dateStamp}`;
 
       const blob = new Blob([tsvText], { type: "text/tab-separated-values" });
@@ -1098,6 +1106,45 @@ class Api {
       document.body.removeChild(a);
     } catch (err) {
       console.log("err export", err);
+      throw this.handleError(err);
+    }
+  }
+
+  /**
+   * Downloads the selected entities with their relations and audits as JSON
+   * (owner only).
+   * @param query the query the entities were selected from, saved in the file
+   */
+  async queryExportJson(
+    entityIds: string[],
+    query: Query.INode,
+    options?: IApiOptions,
+  ): Promise<void> {
+    const exportedAt = new Date();
+    let response: AxiosResponse<IResponseQueryExportJson>;
+    try {
+      response = await this.connection.post<IResponseQueryExportJson>(
+        `/entities/query-export-json`,
+        { entityIds },
+        options,
+      );
+    } catch (err) {
+      throw this.handleError(err);
+    }
+    try {
+      const file = buildExplorerJsonExport(response.data, entityIds, {
+        exportedAt: exportedAt.toISOString(),
+        version: packageJson.version,
+        query,
+      });
+
+      triggerDownload(
+        new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }),
+        `query-${fileNameTimestamp(exportedAt)}.json`,
+      );
+    } catch (err) {
+      // the response interceptor toasts failed requests only, not a failure building the file
+      this.showErrorToast(err);
       throw this.handleError(err);
     }
   }
@@ -1183,10 +1230,12 @@ class Api {
   async territoryGet(
     territoryId: string,
     options?: IApiOptions,
+    // the server checks every statement for warnings, the costly part of the call
+    withWarnings: boolean = true,
   ): Promise<AxiosResponse<IResponseTerritory>> {
     try {
       const response = await this.connection.get(
-        `/territories/${territoryId}?preload=1&warnings=1`,
+        `/territories/${territoryId}?preload=1${withWarnings ? "&warnings=1" : ""}`,
         options,
       );
       return response;
@@ -1664,6 +1713,26 @@ class Api {
       const response = await this.connection.get(`entities/${entityId}/expansion`, {
         ...options,
         params,
+      });
+      return response;
+    } catch (err) {
+      throw this.handleError(err);
+    }
+  }
+
+  /**
+   * The entities classified under any of the Concepts, or under a subclass or a
+   * synonym of one, and how each got there. Only the classifications are
+   * answered for: the caller knows which of the entities it lists it cares about.
+   */
+  async entitiesClassifiedUnder(
+    concepts: string[],
+    options?: IApiOptions,
+  ): Promise<AxiosResponse<IResponseClassifiedUnder>> {
+    try {
+      const response = await this.connection.get(`entities/classified-under`, {
+        ...options,
+        params: { concepts: concepts.join(",") },
       });
       return response;
     } catch (err) {

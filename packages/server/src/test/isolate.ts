@@ -1,3 +1,4 @@
+import { TimeUnit } from "@inkvisitor/shared/types/stats";
 import { storage } from "../service/storage";
 import { closeTestDb, openTestDb } from "./db";
 import { adminSeed } from "./fixtures";
@@ -26,12 +27,16 @@ import { adminSeed } from "./fixtures";
  * in a beforeAll that runs after this. Tolerant of a missing/unreachable DB so a
  * pure-unit run without RethinkDB is unaffected.
  */
+// audits and saved queries reference users, so they go before the users
 const MUTABLE_TABLES = [
   storage.entities,
   storage.relations,
   storage.audits,
+  storage.savedQueries,
   storage.documents,
   storage.settings,
+  // materialized stats queries such as latestUpdate scan the whole table
+  ...Object.values(TimeUnit).map((unit) => storage.stats(unit)),
 ];
 
 beforeAll(async () => {

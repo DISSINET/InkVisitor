@@ -58,20 +58,28 @@ import {
   StyledExpansionCount,
   StyledExpansionToggle,
   StyledRestoreBoxIcon,
+  StyledQueryBuilderArea,
+  StyledQueryScroller,
   StyledResultExpansionButtons,
+  StyledSearchRow,
+  StyledSearchRowCaption,
+  StyledSearchRows,
+  StyledSearchRowStack,
+  StyledSearchRunCell,
 } from "./ExplorerPageStyles";
-import { FloatingSearchContainer } from "./FloatingSearchContainer/FloatingSearchContainer";
+import { FilterPopover } from "./FilterPopover/FilterPopover";
+import { SearchFiltersPopover } from "./FloatingSearchContainer/SearchFiltersPopover";
 import { MemoizedQueryBox } from "./Query/QueryBox";
 import SavedQueriesPanel from "./SavedQueries/SavedQueriesPanel";
-import { queryReducer, queryStateInitial } from "./Query/state";
+import { QueryAction, QueryActionType, queryReducer, queryStateInitial } from "./Query/state";
 import { getAllEdges, getAllNodes, isQueryRequestEmpty } from "./Query/utils";
-import { QueryValidity, QueryValidityProblem } from "./types";
+import { QueryValidity, QueryValidityProblem, queryWarnings } from "./types";
 import {
   buildQueryWithResultExpansion,
   invalidateAllExplorerQueries,
   useQueryData,
 } from "./useQueryData";
-import { buildSearchSignature, buildStableSignature, isEdgeValid } from "./utils";
+import { buildSearchSignature, buildStableSignature, getUuidsFilter, isEdgeValid } from "./utils";
 import { ButtonSize, EditorBoxState } from "types";
 
 interface ExplorerPage {}
@@ -80,8 +88,8 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
   const contentHeight: number = useAppSelector((state) => state.layout.contentHeight);
 
   const { data: userData } = useUserQuery(true);
-  const canBatchEdit =
-    userData?.role === UserEnums.Role.Owner || userData?.role === UserEnums.Role.Admin;
+  const isOwner = userData?.role === UserEnums.Role.Owner;
+  const canBatchEdit = isOwner || userData?.role === UserEnums.Role.Admin;
   const {
     selectedDetailId,
     detailIdArray,
@@ -93,7 +101,16 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
     setStatementId,
   } = useSearchParams();
 
-  const [queryState, queryStateDispatch] = useReducer(queryReducer, queryStateInitial);
+  const [queryState, dispatchQueryState] = useReducer(queryReducer, queryStateInitial);
+  // the builder's suggesters keep the class they show in their own state, so
+  // every loaded query gets a builder mounted for it
+  const [queryLoadCount, countQueryLoad] = useReducer((count: number) => count + 1, 0);
+  const queryStateDispatch = useCallback((action: QueryAction) => {
+    if (action.type === QueryActionType.setQueryState) {
+      countQueryLoad();
+    }
+    dispatchQueryState(action);
+  }, []);
 
   // Page-level result expansion (#2969): append the equivalents (SYN/IDE/AEE)
   // and/or subordinates (inverse SCL/SOE/HOL + child territories) of the final
@@ -115,6 +132,15 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
     localStorage.setItem(includeEquivalentsStorageKey, String(value));
     setIncludeEquivalents(value);
   }, []);
+
+  const [exploreState, exploreStateDispatch] = useReducer(exploreReducer, exploreStateInitial);
+
+  // No search criteria yet -> the query is not fired (see useQueryData); the
+  // explorer views use this to prompt the user instead of showing empty results.
+  const isRequestEmpty = useMemo(
+    () => isQueryRequestEmpty(queryState, exploreState),
+    [queryState, exploreState],
+  );
 
   /**
    * Collects all problems with the query state
@@ -152,12 +178,10 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
     // });
 
     return {
-      problems,
+      problems: [...problems, ...queryWarnings(queryState)],
       isValid,
     };
   }, [queryState]);
-
-  const [exploreState, exploreStateDispatch] = useReducer(exploreReducer, exploreStateInitial);
 
   // Explorer view mode (Table / Stats) toggle, surfaced as Box header buttons.
   // Preserve the inactive view's config so toggling does not lose columns / stats.
@@ -218,13 +242,6 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
     });
   }, [queryState, exploreState, includeEquivalents, includeSubordinates]);
 
-  // No search criteria yet -> the query is not fired (see useQueryData); the
-  // explorer views use this to prompt the user instead of showing empty results.
-  const isRequestEmpty = useMemo(
-    () => isQueryRequestEmpty(queryState, exploreState),
-    [queryState, exploreState],
-  );
-
   // Only fire the API query when the user explicitly submits via Run Search or
   // Enter. View-only changes (adding/removing columns, switching view mode) do
   // not require an explicit submit — they match the committed search signature
@@ -239,6 +256,9 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
     subordinates: false,
   });
 
+  const [uuidsClearSignal, setUuidsClearSignal] = useState(0);
+  const uuidFilterCount = getUuidsFilter(exploreState.filters)?.ids.length ?? 0;
+
   const handleRunSearch = useCallback(() => {
     setCommittedSearchSignature(searchSignature);
     setCommittedExpansion({
@@ -249,7 +269,7 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
 
   // Global Enter shortcut: run search unless focus is in a text input, textarea,
   // or select — except when that input lives inside a container marked with
-  // [data-run-on-enter] (floating search panel, UUID filter panel), where Enter
+  // [data-run-on-enter] (the search rows and filter panels), where Enter
   // should also trigger the search alongside any local handler on the input.
   // A dropdown focuses its own hidden text input, so it would otherwise swallow
   // Enter everywhere outside those containers; only an OPEN menu keeps Enter for
@@ -283,7 +303,6 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
   const onePercentOfLayoutWidth = useMemo(() => layoutWidth / 100, [layoutWidth]);
 
   const handleExport = (rowIndices: number[], selectedColumnIds?: string[]) => {
-    toast.success("Exporting data...");
     const exportExplore =
       selectedColumnIds && exploreState.view.mode === Explore.EViewMode.Table
         ? {
@@ -298,12 +317,18 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
         : exploreState;
     // export must run the same (resolved) query as the displayed results -
     // rowIndices are positional against the server-side result order
-    api.queryExport(
+    return api.queryExport(
       buildQueryWithResultExpansion(queryState, includeEquivalents, includeSubordinates),
       exportExplore,
       rowIndices,
     );
   };
+
+  const handleExportJson = (entityIds: string[]) =>
+    api.queryExportJson(
+      entityIds,
+      buildQueryWithResultExpansion(queryState, includeEquivalents, includeSubordinates),
+    );
 
   const explorerBoxMaximizedStorageKey = "queryExplorerBoxMaximized";
   const explorerBoxMinimizedStorageKey = "queryExplorerBoxMinimized";
@@ -747,29 +772,60 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
     return isDetailOpen ? layoutWidth - detailPanelWidth : layoutWidth;
   }, [queryLeftPanelExpanded, isDetailOpen, layoutWidth, detailPanelWidth]);
 
-  // Opening the Detail panel takes width from the Query box, and its header
-  // holds the label filter, both expansion toggles and run search. The parts
-  // that survive without their text go first: the expansion counts (the pill
-  // still shows the state), then the words - the run-search icon and the eq/sub
-  // marks on the result tags carry the same meaning, and both keep a tooltip.
+  // Opening the Detail panel takes width from the Query box, and its search
+  // rows hold the label filter, the filter buttons, both expansion toggles and
+  // run search. A narrow box drops the row captions, the one part the rows
+  // read fine without.
   //
-  // Held as booleans rather than derived from leftPanelWidth so a separator drag
-  // can feed them the width it is writing to the CSS vars, ahead of the drop
+  // Held as a boolean rather than derived from leftPanelWidth so a separator drag
+  // can feed it the width it is writing to the CSS vars, ahead of the drop
   // that lands that width in state. Fed per pointer event, so the ref keeps
-  // React out of every move that stays on one side of a breakpoint.
-  const [hideExpansionCounts, setHideExpansionCounts] = useState(false);
+  // React out of every move that stays on one side of the breakpoint.
   const [compactHeader, setCompactHeader] = useState(false);
-  const headerBreakpointsRef = useRef({ hideCounts: false, compact: false });
+  const compactHeaderRef = useRef(false);
 
-  const applyHeaderBreakpoints = useCallback((width: number) => {
-    const hideCounts = width < 900;
-    const compact = width < 660;
-    const current = headerBreakpointsRef.current;
-    if (hideCounts === current.hideCounts && compact === current.compact) {
+  // the search rows float over the bottom of the query tree, which reserves their height
+  // below its last node
+  const [searchRowsElement, setSearchRowsElement] = useState<HTMLDivElement | null>(null);
+  const [searchRowsHeight, setSearchRowsHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (!searchRowsElement) {
       return;
     }
-    headerBreakpointsRef.current = { hideCounts, compact };
-    setHideExpansionCounts(hideCounts);
+    const observer = new ResizeObserver(() =>
+      setSearchRowsHeight(searchRowsElement.offsetHeight),
+    );
+    observer.observe(searchRowsElement);
+    return () => observer.disconnect();
+  }, [searchRowsElement]);
+
+  // the search rows sit above the query tree's horizontal scrollbar and centre beside its
+  // vertical one; a scrollbar hidden or drawn over the content takes no room
+  const [queryScrollerElement, setQueryScrollerElement] = useState<HTMLDivElement | null>(null);
+  const [queryScrollbars, setQueryScrollbars] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (!queryScrollerElement) {
+      return;
+    }
+    // a scrollbar taking or giving back its room resizes the content box observed here
+    const observer = new ResizeObserver(() => {
+      const { offsetWidth, clientWidth, offsetHeight, clientHeight } = queryScrollerElement;
+      const width = offsetWidth - clientWidth;
+      const height = offsetHeight - clientHeight;
+      setQueryScrollbars((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
+    });
+    observer.observe(queryScrollerElement);
+    return () => observer.disconnect();
+  }, [queryScrollerElement]);
+
+  const applyHeaderBreakpoints = useCallback((width: number) => {
+    const compact = width < 540;
+    if (compact === compactHeaderRef.current) {
+      return;
+    }
+    compactHeaderRef.current = compact;
     setCompactHeader(compact);
   }, []);
 
@@ -891,76 +947,28 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
               height={querySeparatorYPosition}
               heightVarKey="queryBuilder"
               label="Query Builder"
+              disableScroll
+              floatingHeader
+              floatingHeaderInsetRight={queryScrollbars.width}
               disableHeaderClick={!explorerBoxMaximized}
               onHeaderClick={handleMaximizeExplorerBox}
-              headerComponent={
-                <ExplorerTableLabelFilter
-                  filters={exploreState.filters}
-                  dispatch={exploreStateDispatch}
-                />
-              }
               buttons={[
-                <StyledResultExpansionButtons key="result-expansion-toggles">
-                  {/* accent colours echo the eq/sub badges on the resulting
-                      entity tags (see StyledExpansionBadge). The pill takes the
-                      click as well as the box, and Checkbox stops its own click
-                      from bubbling, so a hit on the box toggles exactly once. */}
-                  <StyledExpansionToggle
-                    $active={includeEquivalents}
-                    $variant="equivalent"
-                    onClick={() => handleToggleIncludeEquivalents(!includeEquivalents)}
-                  >
-                    <Checkbox
-                      label={compactHeader ? "EQ" : "EQUIVALENTS"}
-                      size={14}
-                      color="info"
-                      value={includeEquivalents}
-                      tooltipLabel="include equivalents"
-                      tooltipContent="Also include entities equivalent (SYN, IDE, AEE) to the query results."
-                      onChangeFn={handleToggleIncludeEquivalents}
-                      disableEnterKey
+                <>
+                  {!explorerBoxMaximized && (
+                    <SavedQueriesPanel
+                      queryState={queryState}
+                      queryStateDispatch={queryStateDispatch}
+                      includeEquivalents={includeEquivalents}
+                      includeSubordinates={includeSubordinates}
+                      onToggleIncludeEquivalents={handleToggleIncludeEquivalents}
+                      onToggleIncludeSubordinates={handleToggleIncludeSubordinates}
+                      exploreFilters={exploreState.filters}
+                      exploreDispatch={exploreStateDispatch}
+                      tableColumns={tableColumns}
+                      onLoadTableColumns={handleLoadTableColumns}
                     />
-                    {includeEquivalents &&
-                      !hideExpansionCounts &&
-                      expansionCounts !== undefined && (
-                        <StyledExpansionCount $variant="equivalent">
-                          +{expansionCounts.equivalents}
-                        </StyledExpansionCount>
-                      )}
-                  </StyledExpansionToggle>
-                  <StyledExpansionToggle
-                    $active={includeSubordinates}
-                    $variant="subordinate"
-                    onClick={() => handleToggleIncludeSubordinates(!includeSubordinates)}
-                  >
-                    <Checkbox
-                      label={compactHeader ? "SUB" : "SUBORDINATES"}
-                      size={14}
-                      color="warning"
-                      value={includeSubordinates}
-                      tooltipLabel="include subordinates"
-                      tooltipContent="Also include subordinate entities (subclasses, subordinates, meronyms and child territories, all levels) of the query results."
-                      onChangeFn={handleToggleIncludeSubordinates}
-                      disableEnterKey
-                    />
-                    {includeSubordinates &&
-                      !hideExpansionCounts &&
-                      expansionCounts !== undefined && (
-                        <StyledExpansionCount $variant="subordinate">
-                          +{expansionCounts.subordinates}
-                        </StyledExpansionCount>
-                      )}
-                  </StyledExpansionToggle>
-                </StyledResultExpansionButtons>,
-                <Button
-                  key="run-search"
-                  tooltipLabel="run search (Enter)"
-                  label={compactHeader ? undefined : "run search"}
-                  icon={<IcoSearch size={13} />}
-                  disabled={!isSearchPending}
-                  onClick={handleRunSearch}
-                  shape={compactHeader ? "square" : undefined}
-                />,
+                  )}
+                </>,
                 <>
                   {/* collapsing the left panel only makes sense while the detail
                       panel is there to take over the freed width */}
@@ -975,39 +983,136 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
                 </>,
               ]}
             >
-              <MemoizedQueryBox
-                state={queryState}
-                dispatch={queryStateDispatch}
-                isQueryFetching={queryIsFetching}
-                queryError={queryError}
-                queryStateValidity={queryStateValidity}
-                onOpenEntityInDetail={openEntityInDetail}
-              />
-              {!explorerBoxMaximized && (
-                <SavedQueriesPanel
-                  queryState={queryState}
-                  queryStateDispatch={queryStateDispatch}
-                  includeEquivalents={includeEquivalents}
-                  includeSubordinates={includeSubordinates}
-                  onToggleIncludeEquivalents={handleToggleIncludeEquivalents}
-                  onToggleIncludeSubordinates={handleToggleIncludeSubordinates}
-                  exploreFilters={exploreState.filters}
-                  exploreDispatch={exploreStateDispatch}
-                  tableColumns={tableColumns}
-                  onLoadTableColumns={handleLoadTableColumns}
-                />
-              )}
-              {!explorerBoxMaximized && (
-                <ExplorerTableIdsFilter
-                  filters={exploreState.filters}
-                  dispatch={exploreStateDispatch}
-                />
-              )}
-              <FloatingSearchContainer
-                filters={exploreState.filters}
-                exploreDispatch={exploreStateDispatch}
-                hideButton={explorerBoxMaximized}
-              />
+              <StyledQueryBuilderArea>
+                <StyledQueryScroller
+                  ref={setQueryScrollerElement}
+                  $searchRowsHeight={searchRowsHeight}
+                >
+                  <MemoizedQueryBox
+                    key={queryLoadCount}
+                    state={queryState}
+                    dispatch={queryStateDispatch}
+                    isQueryFetching={queryIsFetching}
+                    queryError={queryError}
+                    queryStateValidity={queryStateValidity}
+                    onOpenEntityInDetail={openEntityInDetail}
+                  />
+                </StyledQueryScroller>
+                {/* top to bottom in the order the server applies them: the
+                    filters narrow the query matches, then the expansion adds to
+                    what is left */}
+                <StyledSearchRows
+                  ref={setSearchRowsElement}
+                  $scrollbarWidth={queryScrollbars.width}
+                  $scrollbarHeight={queryScrollbars.height}
+                  $hidden={explorerBoxMaximized}
+                >
+                  <StyledSearchRowStack>
+                    <StyledSearchRow data-run-on-enter="true">
+                      {!compactHeader && (
+                        <StyledSearchRowCaption>Narrow results</StyledSearchRowCaption>
+                      )}
+                      <ExplorerTableLabelFilter
+                        filters={exploreState.filters}
+                        dispatch={exploreStateDispatch}
+                      />
+                      {/* beside the button, the popovers take the window's height, which
+                          neither the builder above nor the Explorer below has */}
+                      <SearchFiltersPopover
+                        filters={exploreState.filters}
+                        dispatch={exploreStateDispatch}
+                        placement="right"
+                      />
+                      <FilterPopover
+                        label="UUIDs"
+                        title="Entity UUIDs"
+                        count={uuidFilterCount}
+                        tooltipLabel="keep only the entities with these UUIDs"
+                        placement="right"
+                        onClear={() => {
+                          exploreStateDispatch({
+                            type: ExploreActionType.setUuidsFilter,
+                            payload: { ids: [] },
+                          });
+                          setUuidsClearSignal((signal) => signal + 1);
+                        }}
+                      >
+                        <ExplorerTableIdsFilter
+                          filters={exploreState.filters}
+                          dispatch={exploreStateDispatch}
+                          clearSignal={uuidsClearSignal}
+                        />
+                      </FilterPopover>
+                    </StyledSearchRow>
+                    <StyledSearchRow data-run-on-enter="true">
+                      {!compactHeader && (
+                        <StyledSearchRowCaption>Expand results</StyledSearchRowCaption>
+                      )}
+                      <StyledResultExpansionButtons>
+                        {/* accent colours echo the eq/sub badges on the resulting
+                            entity tags (see StyledExpansionBadge). The pill takes the
+                            click as well as the box, and Checkbox stops its own click
+                            from bubbling, so a hit on the box toggles exactly once. */}
+                        <StyledExpansionToggle
+                          $active={includeEquivalents}
+                          $variant="equivalent"
+                          onClick={() => handleToggleIncludeEquivalents(!includeEquivalents)}
+                        >
+                          <Checkbox
+                            label="Equivalents"
+                            size={14}
+                            color="info"
+                            value={includeEquivalents}
+                            tooltipLabel="include equivalents"
+                            tooltipContent="Also include entities equivalent (SYN, IDE, AEE) to the query results."
+                            onChangeFn={handleToggleIncludeEquivalents}
+                            disableEnterKey
+                          />
+                          {includeEquivalents && expansionCounts !== undefined && (
+                            <StyledExpansionCount $variant="equivalent">
+                              +{expansionCounts.equivalents}
+                            </StyledExpansionCount>
+                          )}
+                        </StyledExpansionToggle>
+                        <StyledExpansionToggle
+                          $active={includeSubordinates}
+                          $variant="subordinate"
+                          onClick={() => handleToggleIncludeSubordinates(!includeSubordinates)}
+                        >
+                          <Checkbox
+                            label="Subordinates"
+                            size={14}
+                            color="warning"
+                            value={includeSubordinates}
+                            tooltipLabel="include subordinates"
+                            tooltipContent="Also include subordinate entities (subclasses, subordinates, meronyms and child territories, all levels) of the query results."
+                            onChangeFn={handleToggleIncludeSubordinates}
+                            disableEnterKey
+                          />
+                          {includeSubordinates && expansionCounts !== undefined && (
+                            <StyledExpansionCount $variant="subordinate">
+                              +{expansionCounts.subordinates}
+                            </StyledExpansionCount>
+                          )}
+                        </StyledExpansionToggle>
+                      </StyledResultExpansionButtons>
+                    </StyledSearchRow>
+                  </StyledSearchRowStack>
+                  {/* sits beside both rows, as it runs the search with the settings of both */}
+                  <StyledSearchRunCell>
+                    <Button
+                      tooltipLabel="run search (Enter)"
+                      label="search"
+                      icon={<IcoSearch size={14} />}
+                      color="query2"
+                      textColor="query2Text"
+                      disabled={!isSearchPending}
+                      onClick={handleRunSearch}
+                      fullHeight
+                    />
+                  </StyledSearchRunCell>
+                </StyledSearchRows>
+              </StyledQueryBuilderArea>
             </Box>
             <Box
               noFrame
@@ -1113,11 +1218,13 @@ export const ExplorerPage: React.FC<ExplorerPage> = ({}) => {
                 getCachedEntity={getCachedEntity}
                 onOpenEntityInDetail={openEntityInDetail}
                 onOpenEntitiesInDetail={openEntitiesInDetail}
+                onExportJson={handleExportJson}
                 includeEquivalents={committedExpansion.equivalents}
                 includeSubordinates={committedExpansion.subordinates}
                 onToggleIncludeEquivalents={handleToggleIncludeEquivalents}
                 onToggleIncludeSubordinates={handleToggleIncludeSubordinates}
                 canBatchEdit={canBatchEdit}
+                isOwner={isOwner}
               />
             </Box>
           </>

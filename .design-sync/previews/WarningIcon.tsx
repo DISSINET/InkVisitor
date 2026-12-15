@@ -1,5 +1,5 @@
 import React from "react";
-import { WarningIcon, theme } from "dissinet.ddb.client";
+import { WarningIcon, WarningTypeEnums, theme } from "dissinet.ddb.client";
 
 const Row: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
   <div style={{ display: "flex", flexWrap: "wrap", gap: 40, alignItems: "flex-start" }}>
@@ -34,16 +34,16 @@ const HoverOpen: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
 
 export const WithCode = () => (
   <Row>
-    <WarningIcon type="MA" />
-    <WarningIcon type="TVEP" />
-    <WarningIcon type="ISYNC" />
+    <WarningIcon type={WarningTypeEnums.MA} />
+    <WarningIcon type={WarningTypeEnums.TVEP} />
+    <WarningIcon type={WarningTypeEnums.ISYNC} />
   </Row>
 );
 
 export const NoCode = () => (
   <Row>
-    <WarningIcon type="SCLM" showCode={false} />
-    <WarningIcon type="AVAL" showCode={false} />
+    <WarningIcon type={WarningTypeEnums.SCLM} showCode={false} />
+    <WarningIcon type={WarningTypeEnums.AVAL} showCode={false} />
   </Row>
 );
 
@@ -51,12 +51,12 @@ export const NoCode = () => (
 // validation types whose dict entry carries real description text.
 export const OpenTooltip = () => (
   <HoverOpen>
-    <WarningIcon type="MA" />
+    <WarningIcon type={WarningTypeEnums.MA} />
   </HoverOpen>
 );
 
 export const Large = () => (
   <Row>
-    <WarningIcon type="DM" size={32} />
+    <WarningIcon type={WarningTypeEnums.DM} size={32} />
   </Row>
 );

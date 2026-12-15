@@ -7,33 +7,39 @@ for indexing and filtering. Every index is over these columns, none over a
 `packages/server/src/service/storage/postgres/provision.ts` (`COLUMNS`) and
 synced to a live database at boot by `schema.ts`.
 
-Three kinds of generated column:
+Four kinds of generated column:
 
 - **text**: the field at a document path, in the `doc ->> 'field'` text form
-  (`is_template = 'true'`, numeric `status` stays `'1'`)
+  (numeric `status` stays `'1'`)
+- **boolean**: whether the field at a document path is JSON true, false for
+  any other value (a legacy `""` or `0`) or a missing field
 - **text[] copy**: an id array at a path, in document order
 - **text[] keys**: the distinct entity ids found at several nested paths,
   computed by an IMMUTABLE key function of the same name as the index
   (`entities_props_recursive(doc)` and so on)
 
-There are no foreign keys. The dotted lines below are references the
-application resolves by id; nothing in the database enforces them.
+The solid lines below are foreign keys and the `UK` columns form unique
+constraints, both declared in `CONSTRAINTS` in provision.ts (foreign keys ON
+DELETE RESTRICT). The index of a unique constraint serves lookups on its
+leading columns, as any btree does, so those columns get no second index. An
+empty `territoryId`, `usedTemplate`, `documentId` or `email` is stored as
+NULL, so it references nothing and never collides. The dotted lines are
+references the application resolves by id; nothing in the database enforces
+them.
 
 ```mermaid
 erDiagram
   entities {
     jsonb doc "whole entity"
     text id PK "doc.id"
-    text class "doc.class, idx (class), (class, status)"
+    text class "doc.class, idx (class, status)"
     text status "doc.status"
     text language "doc.language"
-    text is_template "doc.isTemplate"
-    text used_template FK "doc.usedTemplate, idx"
-    text territory_id FK "doc.data.territory.territoryId (statements), idx"
-    text parent_id FK "doc.data.parent.territoryId (territories), idx"
-    text document_id FK "doc.data.documentId (resources), idx"
-    text created_at "doc.createdAt"
-    text updated_at "doc.updatedAt"
+    boolean is_template "doc.isTemplate"
+    text used_template FK "doc.usedTemplate, '' as NULL, idx"
+    text territory_id FK "doc.data.territory.territoryId, '' as NULL (statements), idx"
+    text parent_id FK "doc.data.parent.territoryId, '' as NULL (territories), idx"
+    text document_id FK "doc.data.documentId, '' as NULL (resources), idx"
     text[] labels "doc.labels, label search"
     text label "doc.label, explore label node"
     text[] prop_entity_ids FK "keys: prop type and value ids, 4 levels, gin"
@@ -45,15 +51,15 @@ erDiagram
   relations {
     jsonb doc "whole relation"
     text id PK "doc.id"
-    text type "doc.type, idx"
-    text[] entity_ids FK "doc.entityIds in order, [1] source, [2] target, gin"
+    text type UK "doc.type, unique with entity_ids"
+    text[] entity_ids FK, UK "doc.entityIds in order, [1] source, [2] target, gin"
   }
   audits {
     jsonb doc "whole audit incl. changes"
     text id PK "doc.id"
-    text date "doc.date, idx (date), (date, type, user)"
-    text type "doc.type, idx (type, user)"
-    text user FK "doc.user"
+    text date "doc.date, idx (date), (date, type, user_id)"
+    text type "doc.type, idx (type, user_id)"
+    text user_id FK "doc.user"
     text audit_scope "doc.auditScope, idx (audit_scope, model_id, date)"
     text model_id FK "doc.modelId, id of the audited record"
     text[] entity_ids FK "doc.changes.entityIds (relation audits), gin"
@@ -61,21 +67,17 @@ erDiagram
   documents {
     jsonb doc "whole document incl. content"
     text id PK "doc.id"
-    text title "doc.title"
     text created_at "doc.createdAt"
-    text updated_at "doc.updatedAt"
     text[] entity_ids FK "keys: anchored entity ids, flat or per class, gin"
   }
   users {
     jsonb doc "whole user incl. rights, options, bookmarks"
     text id PK "doc.id"
-    text email "doc.email, idx"
+    text email UK "doc.email, '' as NULL, unique"
     text name "doc.name"
     text role "doc.role"
     text hash "doc.hash"
     text deleted_at "doc.deletedAt"
-    text active "doc.active"
-    text verified "doc.verified"
   }
   sessions {
     jsonb doc "whole session"
@@ -88,21 +90,19 @@ erDiagram
     text id PK "doc.id"
     text name "doc.name"
     text owner_id FK "doc.ownerId, idx"
-    text shared "doc.shared"
+    boolean shared "doc.shared"
     text created_at "doc.createdAt"
-    text updated_at "doc.updatedAt"
   }
   acl_permissions {
     jsonb doc "whole permission"
     text id PK "doc.id"
-    text controller "doc.controller, idx (controller, method, route)"
-    text method "doc.method"
-    text route "doc.route"
+    text controller UK "doc.controller, unique (controller, method, route)"
+    text method UK "doc.method"
+    text route UK "doc.route"
   }
   settings {
     jsonb doc "whole setting"
     text id PK "doc.id"
-    text public "doc.public"
   }
   stats_materialized_day {
     jsonb doc "aggregated counts"
@@ -137,16 +137,16 @@ erDiagram
     text last_updated "doc.lastUpdated, idx"
   }
 
-  entities }o..o| entities : "territory_id (statement in territory)"
-  entities }o..o| entities : "parent_id (territory parent)"
+  entities }o--o| entities : "territory_id (statement in territory)"
+  entities }o--o| entities : "parent_id (territory parent)"
   entities }o..o| entities : "used_template"
   entities }o..o{ entities : "key arrays (statement, prop, reference ids)"
   entities }o..o| documents : "document_id (resource)"
   relations }o..|{ entities : "entity_ids"
   audits }o..o| entities : "model_id when audit_scope = entity"
   audits }o..o| relations : "model_id when audit_scope = relation"
-  audits }o..o| users : "user"
-  saved_queries }o..|| users : "owner_id"
+  audits }o--o| users : "user_id"
+  saved_queries }o--|| users : "owner_id"
   sessions }o..o| users : "user_id"
   documents }o..o{ entities : "entity_ids (anchors)"
   users }o..o{ entities : "doc.rights territories, doc.bookmarks"

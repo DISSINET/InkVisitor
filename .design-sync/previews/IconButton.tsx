@@ -1,5 +1,5 @@
 import React from "react";
-import { IcoEdit, IcoSearch, IcoTrash, IconButton } from "dissinet.ddb.client";
+import { ButtonSize, IcoEdit, IcoSearch, IcoTrash, IconButton } from "dissinet.ddb.client";
 
 const Row: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -15,10 +15,15 @@ export const Default = () => (
 // icon-only buttons — unlike labelled Button, where size only changes padding.
 export const Sizes = () => (
   <Row>
-    <IconButton size="S" icon={<IcoSearch />} color="primary" onClick={() => {}} />
-    <IconButton size="M" icon={<IcoSearch />} color="primary" onClick={() => {}} />
-    <IconButton size="L" icon={<IcoSearch />} color="primary" onClick={() => {}} />
-    <IconButton size="XL" icon={<IcoSearch />} color="primary" onClick={() => {}} />
+    <IconButton size={ButtonSize.Small} icon={<IcoSearch />} color="primary" onClick={() => {}} />
+    <IconButton size={ButtonSize.Medium} icon={<IcoSearch />} color="primary" onClick={() => {}} />
+    <IconButton size={ButtonSize.Large} icon={<IcoSearch />} color="primary" onClick={() => {}} />
+    <IconButton
+      size={ButtonSize.ExtraLarge}
+      icon={<IcoSearch />}
+      color="primary"
+      onClick={() => {}}
+    />
   </Row>
 );
 

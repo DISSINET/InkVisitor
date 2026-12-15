@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { squircle } from "Theme/squircle";
 
 export const StyledPage = styled.div`
   display: flex;
@@ -14,7 +15,7 @@ export const StyledCard = styled.div`
   max-width: 60rem;
   padding: ${({ theme }) => theme.space[8]};
   border: ${({ theme }) => theme.borderWidth[1]} solid ${({ theme }) => theme.color["modalBorder"]};
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  ${({ theme }) => squircle(theme.borderRadius["lg"])}
   background-color: ${({ theme }) => theme.color["white"]};
   box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
 `;

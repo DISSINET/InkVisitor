@@ -8,7 +8,13 @@ import { Header, LeftHeader } from "dissinet.ddb.client";
 // header bar's own color, which Page picks per deployment environment.
 export const Default = () => (
   <div style={{ width: 760 }}>
-    <Header paddingY={0} paddingX={10} color="muni" left={<LeftHeader tempLocation={false} />} />
+    <Header
+      paddingY={0}
+      paddingX={10}
+      color="muni"
+      left={<LeftHeader tempLocation={false} />}
+      right={undefined}
+    />
   </div>
 );
 
@@ -19,6 +25,7 @@ export const StagingEnvironment = () => (
       paddingX={10}
       color="staging"
       left={<LeftHeader tempLocation="#T0-council-of-trent" />}
+      right={undefined}
     />
   </div>
 );

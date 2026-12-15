@@ -33,6 +33,7 @@ import {
 } from "../types";
 import { unwrap } from "./conn";
 import { SearchQuery, searchWordByWord } from "./search";
+import { QUERY_RUN_OPTIONS } from "./query/run-options";
 import { TABLE } from "../names";
 export { TABLE };
 
@@ -260,6 +261,16 @@ export const entities: EntityStore = {
     query.fromFilters(filters);
     return query.run(unwrap(conn));
   },
+
+  async searchLabels(conn, filters) {
+    const query = new SearchQuery();
+    query.fromFilters(filters);
+    const rows = (await query.query.pluck("id", "labels").run(unwrap(conn), QUERY_RUN_OPTIONS)) as {
+      id: string;
+      labels?: string[];
+    }[];
+    return rows.map((row) => ({ id: row.id, labels: row.labels ?? [] }));
+  },
 };
 
 function chunk<T>(arr: T[], size: number): T[][] {
@@ -310,11 +321,45 @@ function timeBucketFor(timeUnit: TimeUnit): (doc: RDatum) => RDatum {
   }
 }
 
-const byScopeAndModel = (scope: AuditScope, modelId: string) =>
+const byScopeAndModel = (scope: AuditScope, modelId: string | RDatum) =>
   r.table(TABLE.audits).getAll([scope, modelId], { index: DbEnums.Indexes.AuditScopeModelId });
+
+/**
+ * The `edge` audit (first or last) of every entity audited within the bounds,
+ * kept when it is itself within them. One `edge` query per entity.
+ */
+async function edgePerEntityInRange(
+  conn: Conn,
+  edge: (modelId: string) => Promise<IAudit | null>,
+  after?: Date,
+  before?: Date
+): Promise<IAudit[]> {
+  let query = r.table(TABLE.audits).filter(r.row("auditScope").eq(AuditScope.Entity));
+  if (after) {
+    query = query.filter(r.row("date").ge(after));
+  }
+  if (before) {
+    query = query.filter(r.row("date").le(before));
+  }
+  const inRange: IAudit[] = await query.run(unwrap(conn));
+  const modelIds = [...new Set(inRange.map((audit) => audit.modelId).filter(Boolean))];
+
+  const out: IAudit[] = [];
+  for (const modelId of modelIds) {
+    const audit = await edge(modelId);
+    const date = audit && new Date(audit.date);
+    if (date && (!after || date >= after) && (!before || date <= before)) {
+      out.push(audit);
+    }
+  }
+  return out;
+}
 
 export const audits: AuditStore = {
   ...tableStore<IAudit>(TABLE.audits),
+
+  // countByBucket tests every audit against the whole id list, so its cost is audits x ids
+  entityIdsLimit: 500,
 
   async firstFor(conn, scope, modelId) {
     const result = await byScopeAndModel(scope, modelId)
@@ -332,6 +377,18 @@ export const audits: AuditStore = {
     return result && result.length ? result[0] : null;
   },
 
+  async firstForMany(conn, scope, modelIds) {
+    if (!modelIds.length) {
+      return [];
+    }
+    return r
+      .expr(modelIds)
+      .concatMap(function (modelId: RDatum) {
+        return byScopeAndModel(scope, modelId).orderBy(r.asc("date")).limit(1);
+      })
+      .run(unwrap(conn));
+  },
+
   lastNFor(conn, scope, modelId, n) {
     return byScopeAndModel(scope, modelId).orderBy(r.desc("date")).limit(n).run(unwrap(conn));
   },
@@ -343,6 +400,31 @@ export const audits: AuditStore = {
       .filter({ auditScope: AuditScope.Relation })
       .orderBy(r.desc("date"))
       .limit(n)
+      .run(unwrap(conn));
+  },
+
+  async allForMany(conn, scope, modelIds) {
+    if (!modelIds.length) {
+      return [];
+    }
+    return r
+      .table(TABLE.audits)
+      .getAll(r.args(modelIds.map((modelId) => [scope, modelId])), {
+        index: DbEnums.Indexes.AuditScopeModelId,
+      })
+      .run(unwrap(conn));
+  },
+
+  async relationAuditsForEntities(conn, entityIds) {
+    if (!entityIds.length) {
+      return [];
+    }
+    // a multi-index getAll returns a row once per listed entity it holds
+    return r
+      .table(TABLE.audits)
+      .getAll(r.args(entityIds), { index: DbEnums.Indexes.AuditRelationEntityIds })
+      .filter({ auditScope: AuditScope.Relation })
+      .distinct()
       .run(unwrap(conn));
   },
 
@@ -358,15 +440,12 @@ export const audits: AuditStore = {
       .run(unwrap(conn));
   },
 
-  entityScopedInRange(conn, after, before) {
-    let query = r.table(TABLE.audits).filter(r.row("auditScope").eq(AuditScope.Entity));
-    if (after) {
-      query = query.filter(r.row("date").ge(after));
-    }
-    if (before) {
-      query = query.filter(r.row("date").le(before));
-    }
-    return query.run(unwrap(conn));
+  firstPerEntityInRange(conn, after, before) {
+    return edgePerEntityInRange(conn, (modelId) => audits.firstFor(conn, AuditScope.Entity, modelId), after, before);
+  },
+
+  lastPerEntityInRange(conn, after, before) {
+    return edgePerEntityInRange(conn, (modelId) => audits.lastFor(conn, AuditScope.Entity, modelId), after, before);
   },
 
   byTypeAndUser(conn, type, user) {

@@ -1,5 +1,5 @@
 import React from "react";
-import { UserTag, theme } from "dissinet.ddb.client";
+import { UserTag, UserTagSize, theme } from "dissinet.ddb.client";
 
 // UserTag resolves its label from a react-query lookup by userId; there is no
 // backend behind this preview, so the lookup never resolves and the tag falls
@@ -37,10 +37,10 @@ export const DarkAndBright = () => (
 
 export const SizeSweep = () => (
   <Row>
-    <UserTag userId="Marcello Cervini" size="S" disableFetch />
-    <UserTag userId="Marcello Cervini" size="M" disableFetch />
-    <UserTag userId="Marcello Cervini" size="L" disableFetch />
-    <UserTag userId="Marcello Cervini" size="XL" disableFetch />
+    <UserTag userId="Marcello Cervini" size={UserTagSize.Small} disableFetch />
+    <UserTag userId="Marcello Cervini" size={UserTagSize.Medium} disableFetch />
+    <UserTag userId="Marcello Cervini" size={UserTagSize.Large} disableFetch />
+    <UserTag userId="Marcello Cervini" size={UserTagSize.ExtraLarge} disableFetch />
   </Row>
 );
 

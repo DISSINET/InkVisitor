@@ -4,11 +4,15 @@ import styled from "styled-components";
 import { ThemeColor } from "Theme/theme";
 import { IcoFileText } from "Theme/icons";
 
-interface StyledEntityTagWrap {}
+interface StyledEntityTagWrap {
+  // the entity is left out of an import, so a link to it is not imported
+  $notImported?: boolean;
+}
 export const StyledEntityTagWrap = styled.div<StyledEntityTagWrap>`
   display: inline-flex;
   vertical-align: top;
   overflow: hidden;
+  opacity: ${({ $notImported }) => ($notImported ? 0.5 : 1)};
 `;
 
 interface StyledButtonWrapper {
@@ -166,6 +170,7 @@ interface StyledLabel {
   $hasDocument?: boolean;
   $isItalic: boolean;
   $maxWidth?: number;
+  $struck?: boolean;
 }
 export const StyledLabel = styled.div<StyledLabel>`
   display: inline-block;
@@ -182,4 +187,5 @@ export const StyledLabel = styled.div<StyledLabel>`
     $maxWidth ? `${$maxWidth}px` : $fullWidth ? "100%" : theme.space[30]};
   font-weight: ${({ theme, $invertedLabel }) =>
     $invertedLabel ? theme.fontWeight["bold"] : theme.fontWeight["normal"]};
+  text-decoration: ${({ $struck }) => ($struck ? "line-through" : "none")};
 `;

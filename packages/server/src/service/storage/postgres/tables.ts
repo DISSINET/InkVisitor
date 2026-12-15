@@ -30,8 +30,7 @@ import {
   WriteResult,
 } from "../types";
 import { query } from "./conn";
-import { notifyChanged, notifyCleared } from "./invalidation";
-import { COLUMNS, col } from "./provision";
+import { COLUMNS } from "./provision";
 import { encode, ident, indexPredicate, revive } from "./sql";
 
 const EMPTY: WriteResult = { deleted: 0, errors: 0, inserted: 0, replaced: 0, skipped: 0, unchanged: 0 };
@@ -75,7 +74,6 @@ async function write(conn: Conn, table: string, id: string, merged: string, valu
     return result({ skipped: 1 });
   }
   if (replaced) {
-    notifyChanged(table, [id], "update");
     return result({ replaced: 1 });
   }
   return result({ unchanged: 1 });
@@ -138,7 +136,6 @@ function bulkOutcome(
   opts?: WriteOpts
 ): WriteResult {
   const replacedIds = rows.filter((row) => row.replaced).map((row) => row.id);
-  notifyChanged(table, replacedIds, "update");
   const out = result({ replaced: replacedIds.length, unchanged: rows.length - replacedIds.length, skipped });
   if (opts?.returnChanges) {
     out.changes = rows.map((row) => ({ new_val: revive(table, row.new_doc), old_val: revive(table, row.old_doc) }));
@@ -220,7 +217,6 @@ export function tableStore<T extends Row>(name: string): TableStore<T> {
           const duplicate = rows.find((row) => !done.has(String(row.id))) ?? repeated;
           written.first_error = `Duplicate primary key \`id\`: ${duplicate ? String(duplicate.id) : ""}`;
         }
-        notifyChanged(name, inserted, "insert");
       } else {
         // ON CONFLICT DO UPDATE refuses a batch that touches one row twice;
         // ReQL applies the rows in order, so the last one wins
@@ -246,8 +242,6 @@ export function tableStore<T extends Row>(name: string): TableStore<T> {
           replaced: replaced.length,
           unchanged: unique.length - outcome.length,
         });
-        notifyChanged(name, inserted, "insert");
-        notifyChanged(name, replaced, "update");
       }
       if (generated.length) {
         written.generated_keys = generated;
@@ -332,7 +326,6 @@ export function tableStore<T extends Row>(name: string): TableStore<T> {
     },
     async delete(conn, id) {
       const res = await q(conn, `DELETE FROM ${t} WHERE id = $1 RETURNING id`, [id]);
-      notifyChanged(name, res.rows.map((row: { id: string }) => row.id), "delete");
       return result({ deleted: res.rows.length });
     },
     async deleteMany(conn, ids, opts) {
@@ -340,7 +333,6 @@ export function tableStore<T extends Row>(name: string): TableStore<T> {
         return result({});
       }
       const res = await q(conn, `DELETE FROM ${t} WHERE id = ANY($1::text[]) RETURNING id, doc`, [ids]);
-      notifyChanged(name, res.rows.map((row: { id: string }) => row.id), "delete");
       const out = result({ deleted: res.rows.length });
       if (opts?.returnChanges) {
         out.changes = res.rows.map((row: { doc: Row }) => ({ new_val: null, old_val: revive(name, row.doc) }));
@@ -349,7 +341,6 @@ export function tableStore<T extends Row>(name: string): TableStore<T> {
     },
     async deleteAll(conn) {
       const res = await q(conn, `DELETE FROM ${t}`);
-      notifyCleared(name);
       return result({ deleted: res.rowCount ?? 0 });
     },
   };
@@ -432,7 +423,6 @@ export const users: UserStore = {
   async deleteAllExceptName(conn, name) {
     // a row without a name is kept, as the ReQL filter skips the row whose field read fails
     const res = await q(conn, `DELETE FROM users WHERE name <> $1 RETURNING id`, [name]);
-    notifyChanged(TABLE.users, res.rows.map((row: { id: string }) => row.id), "delete");
     return result({ deleted: res.rows.length });
   },
 };
@@ -460,9 +450,7 @@ export const savedQueries: SavedQueryStore = {
 
   async idsWithName(conn, normalizedName, shared, ownerId) {
     // unindexed scan: one row per saved query, and this runs only on create and on rename
-    const folder = shared
-      ? `shared::boolean`
-      : `NOT shared::boolean AND owner_id = $2`;
+    const folder = shared ? "shared" : "NOT shared AND owner_id = $2";
     const params = shared ? [normalizedName] : [normalizedName, ownerId];
     const res = await q(
       conn,
@@ -478,7 +466,7 @@ export const savedQueries: SavedQueryStore = {
       await q(
         conn,
         `SELECT doc FROM saved_queries
-         WHERE shared::boolean OR owner_id = $1
+         WHERE shared OR owner_id = $1
          ORDER BY created_at DESC, id`,
         [userId]
       )
@@ -529,7 +517,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** audit document field -> generated column, for the fields a group key may read */
 const AUDIT_COLUMN_OF_FIELD: Record<string, string> = {};
 for (const [column, path] of Object.entries(COLUMNS.audits)) {
-  if (typeof path === "string") AUDIT_COLUMN_OF_FIELD[path] = col(column);
+  if (typeof path === "string") AUDIT_COLUMN_OF_FIELD[path] = column;
 }
 
 function auditColumn(field: string): string {
@@ -559,8 +547,31 @@ function bucketSql(timeUnit: TimeUnit): string {
 const byScopeAndModel = (scope: AuditScope, modelId: string) =>
   indexPredicate(TABLE.audits, DbEnums.Indexes.AuditScopeModelId, [[scope, modelId]]);
 
+/**
+ * Entity audits within the bounds that no other audit `b` of the same entity
+ * outranks, `outranks` being that condition in SQL over `b` and `a`. The
+ * anti-join runs on the AuditScopeModelId index, (audit_scope, model_id, date).
+ */
+async function edgePerEntityInRange(conn: Conn, outranks: string, after?: Date, before?: Date): Promise<IAudit[]> {
+  const params: unknown[] = [AuditScope.Entity];
+  let sql = `SELECT a.doc FROM audits a WHERE a.audit_scope = $1 AND a.model_id <> ''`;
+  if (after) {
+    params.push(after.toISOString());
+    sql += ` AND a.date >= $${params.length}`;
+  }
+  if (before) {
+    params.push(before.toISOString());
+    sql += ` AND a.date <= $${params.length}`;
+  }
+  sql += ` AND NOT EXISTS (SELECT 1 FROM audits b WHERE b.audit_scope = $1 AND b.model_id = a.model_id AND (${outranks}))`;
+  return docs<IAudit>(TABLE.audits, await q(conn, `${sql} ORDER BY a.id`, params));
+}
+
 export const audits: AuditStore = {
   ...tableStore<IAudit>(TABLE.audits),
+
+  // countByBucket reads the audits at most once, whatever the length of the id list
+  entityIdsLimit: null,
 
   async firstFor(conn, scope, modelId) {
     const where = byScopeAndModel(scope, modelId);
@@ -578,6 +589,21 @@ export const audits: AuditStore = {
     );
   },
 
+  async firstForMany(conn, scope, modelIds) {
+    if (!modelIds.length) {
+      return [];
+    }
+    // the ordering of firstFor: date, then id
+    return docs<IAudit>(
+      TABLE.audits,
+      await q(
+        conn,
+        `SELECT DISTINCT ON (model_id) doc FROM audits WHERE audit_scope = $1 AND model_id = ANY($2::text[]) ORDER BY model_id, date, id`,
+        [scope, modelIds]
+      )
+    );
+  },
+
   async lastNFor(conn, scope, modelId, n) {
     const where = byScopeAndModel(scope, modelId);
     return docs<IAudit>(
@@ -585,6 +611,32 @@ export const audits: AuditStore = {
       await q(conn, `SELECT doc FROM audits WHERE ${where.sql} ORDER BY date DESC, id LIMIT $3`, [
         ...where.params,
         n,
+      ])
+    );
+  },
+
+  async allForMany(conn, scope, modelIds) {
+    if (!modelIds.length) {
+      return [];
+    }
+    return docs<IAudit>(
+      TABLE.audits,
+      await q(conn, `SELECT doc FROM audits WHERE audit_scope = $1 AND model_id = ANY($2::text[])`, [
+        scope,
+        modelIds,
+      ])
+    );
+  },
+
+  async relationAuditsForEntities(conn, entityIds) {
+    if (!entityIds.length) {
+      return [];
+    }
+    return docs<IAudit>(
+      TABLE.audits,
+      await q(conn, `SELECT doc FROM audits WHERE entity_ids && $1::text[] AND audit_scope = $2`, [
+        entityIds,
+        AuditScope.Relation,
       ])
     );
   },
@@ -622,24 +674,20 @@ export const audits: AuditStore = {
     );
   },
 
-  async entityScopedInRange(conn, after, before) {
-    const params: unknown[] = [AuditScope.Entity];
-    let sql = `SELECT doc FROM audits WHERE audit_scope = $1`;
-    if (after) {
-      params.push(after.toISOString());
-      sql += ` AND date >= $${params.length}`;
-    }
-    if (before) {
-      params.push(before.toISOString());
-      sql += ` AND date <= $${params.length}`;
-    }
-    return docs<IAudit>(TABLE.audits, await q(conn, `${sql} ORDER BY id`, params));
+  async firstPerEntityInRange(conn, after, before) {
+    // the ordering of firstFor: date, then id
+    return edgePerEntityInRange(conn, `b.date < a.date OR (b.date = a.date AND b.id < a.id)`, after, before);
+  },
+
+  async lastPerEntityInRange(conn, after, before) {
+    // the ordering of lastFor: date descending, then id
+    return edgePerEntityInRange(conn, `b.date > a.date OR (b.date = a.date AND b.id < a.id)`, after, before);
   },
 
   async byTypeAndUser(conn, type: EventType, user) {
     return docs<IAudit>(
       TABLE.audits,
-      await q(conn, `SELECT doc FROM audits WHERE type = $1 AND "user" = $2 ORDER BY id`, [type, user])
+      await q(conn, `SELECT doc FROM audits WHERE type = $1 AND user_id = $2 ORDER BY id`, [type, user])
     );
   },
 

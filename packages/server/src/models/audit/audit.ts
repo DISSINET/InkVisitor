@@ -224,6 +224,17 @@ export default class Audit implements IAudit, IDbModel {
   }
 
   /**
+   * Gets the first audit of each listed entity that has one, in one read
+   * @param db rethinkdb Conn
+   * @param entityIds string[]
+   * @returns Promise<Audit[]> in no particular order
+   */
+  static async getFirstForEntities(db: Conn, entityIds: string[]): Promise<Audit[]> {
+    const result = await storage.audits.firstForMany(db, AuditScope.Entity, entityIds);
+    return result.map((data) => new Audit(data));
+  }
+
+  /**
    * Gets the earliest audit entry date in the database
    * @param db rethinkdb Conn
    * @returns Promise<Date | null>
@@ -290,6 +301,28 @@ export default class Audit implements IAudit, IDbModel {
     const result = await storage.audits.relationAuditsForEntity(db, entityId, n);
 
     return result.map((r) => new Audit(r));
+  }
+
+  /**
+   * Every audit of the listed models, as stored, in no promised order
+   * @param db Conn
+   * @param scope AuditScope
+   * @param modelIds string[]
+   * @returns Promise<IAudit[]>
+   */
+  static async getAllForMany(db: Conn, scope: AuditScope, modelIds: string[]): Promise<IAudit[]> {
+    return storage.audits.allForMany(db, scope, modelIds);
+  }
+
+  /**
+   * Every relation audit whose snapshot lists any of the entities, deleted
+   * relations included, as stored and each once
+   * @param db Conn
+   * @param entityIds string[]
+   * @returns Promise<IAudit[]>
+   */
+  static async getAllRelationAuditsForEntities(db: Conn, entityIds: string[]): Promise<IAudit[]> {
+    return storage.audits.relationAuditsForEntities(db, entityIds);
   }
 
   static async getLastNForDocument(
@@ -396,35 +429,8 @@ export default class Audit implements IAudit, IDbModel {
     after?: Date,
     before?: Date,
   ): Promise<Audit[]> {
-    const result = await storage.audits.entityScopedInRange(db, after, before);
-    const audits = result.map((data) => new Audit(data)) as Audit[];
-    const entityIds = [
-      ...new Set(
-        audits
-          .map((audit) => audit.modelId)
-          .filter((modelId): modelId is string => Boolean(modelId)),
-      ),
-    ];
-
-    const withValidDate: Audit[] = [];
-    for (const entityId of entityIds) {
-      const lastAudit = await Audit.getLastForEntity(db, entityId);
-      if (!lastAudit) {
-        continue;
-      }
-
-      const lastDate = lastAudit.date;
-      if (after && lastDate < after) {
-        continue;
-      }
-      if (before && lastDate > before) {
-        continue;
-      }
-
-      withValidDate.push(lastAudit);
-    }
-
-    return withValidDate;
+    const result = await storage.audits.lastPerEntityInRange(db, after, before);
+    return result.map((data) => new Audit(data));
   }
 
   /**
@@ -437,35 +443,8 @@ export default class Audit implements IAudit, IDbModel {
     after?: Date,
     before?: Date,
   ): Promise<Audit[]> {
-    const result = await storage.audits.entityScopedInRange(db, after, before);
-    const audits = result.map((data) => new Audit(data)) as Audit[];
-    const entityIds = [
-      ...new Set(
-        audits
-          .map((audit) => audit.modelId)
-          .filter((modelId): modelId is string => Boolean(modelId)),
-      ),
-    ];
-
-    const withValidDate: Audit[] = [];
-    for (const entityId of entityIds) {
-      const firstAudit = await Audit.getFirstForEntity(db, entityId);
-      if (!firstAudit) {
-        continue;
-      }
-
-      const firstDate = firstAudit.date;
-      if (after && firstDate < after) {
-        continue;
-      }
-      if (before && firstDate > before) {
-        continue;
-      }
-
-      withValidDate.push(firstAudit);
-    }
-
-    return withValidDate;
+    const result = await storage.audits.firstPerEntityInRange(db, after, before);
+    return result.map((data) => new Audit(data));
   }
 
   /**

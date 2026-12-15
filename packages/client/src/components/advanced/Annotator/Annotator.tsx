@@ -75,6 +75,7 @@ import TextAnnotatorMenu from "./AnnotatorMenu/AnnotatorMenu";
 import { AnnotatorFindReplaceModal } from "./AnnotatorSearchLine/AnnotatorFindReplaceModal";
 import { AnnotatorSearchBar } from "./AnnotatorSearchLine/AnnotatorSearchBar";
 import { AnnotatorSequentialAnchorPanel } from "./AnnotatorSearchLine/AnnotatorSequentialAnchorPanel";
+import { stepOccurenceIndex } from "./AnnotatorSearchLine/replaceUtils";
 import { AnnotatorToolbar } from "./AnnotatorToolbar/AnnotatorToolbar";
 import { AnnotatorWarningsModal, WarningsChip } from "./AnnotatorWarningsModal";
 import { ANNOTATOR_MENU_PAGE_PADDING, useAnnotatorMenuDrag } from "./hooks/useAnnotatorMenuDrag";
@@ -98,6 +99,7 @@ import {
   TerritoryCreateModalType,
   W_SCROLL,
 } from "./types";
+import { isForeignLanguageEntity } from "./utils/anchorElvl";
 import { annotatorHighlight } from "./utils/highlight";
 
 const SEARCH_WRAP_TOAST_ID = "annotator-search-wrap";
@@ -117,8 +119,6 @@ interface TextAnnotatorProps {
   setStoredAnnotatorScrollPosition?: React.Dispatch<React.SetStateAction<number | null>>;
 
   territory?: IResponseTerritory;
-  // territoryId is from URL params and is used to reset the annotator when the territory changes
-  territoryId?: string;
   dataDocument?: IDocument;
   dataDocumentIsFetching: boolean;
   dataDocumentError: Error | null;
@@ -200,7 +200,6 @@ export const TextAnnotator = ({
   setStoredAnnotatorScrollPosition,
 
   territory,
-  territoryId,
   dataDocument,
   dataDocumentIsFetching = false,
   dataDocumentError,
@@ -341,9 +340,30 @@ export const TextAnnotator = ({
     return resetAnnotator;
   }, []);
 
+  // A newly opened document starts in highlight mode; switching territories
+  // within the same document keeps the user's mode (#3326).
+  const emptyDocumentModeSetForIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     setAnnotatorMode(EditMode.HIGHLIGHT);
-  }, [territoryId]);
+    emptyDocumentModeSetForIdRef.current = undefined;
+  }, [documentId]);
+
+  // An empty document has nothing to highlight, so it opens in XML mode for its
+  // text to be typed or pasted in. This happens once per opened document, so a
+  // user who leaves XML mode is not sent back to it when the document refetches.
+  useEffect(() => {
+    if (
+      !canEditDocument ||
+      !documentId ||
+      dataDocument?.id !== documentId ||
+      dataDocument.content !== "" ||
+      emptyDocumentModeSetForIdRef.current === documentId
+    ) {
+      return;
+    }
+    emptyDocumentModeSetForIdRef.current = documentId;
+    setAnnotatorMode(EditMode.RAW);
+  }, [documentId, dataDocument, canEditDocument]);
 
   const mergeSavedDocumentIntoCache = useCallback(
     (variables: { id: string; doc: Partial<IDocument> }) => {
@@ -463,6 +483,36 @@ export const TextAnnotator = ({
   const mainCanvas = useRef<HTMLCanvasElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLCanvasElement>(null);
+
+  // The scroller thumb sits after the canvases, whose widths come from font
+  // measurement and are fractional, so at a zoom like 125% its edges fall
+  // between device pixels and blur. Native scrollbars draw on whole device
+  // pixels; this rounds the thumb's width and left edge the same way. Only the
+  // horizontal axis is touched, Scroller owns the thumb's height and top.
+  useLayoutEffect(() => {
+    const viewport = scroller.current;
+    const thumb = viewport?.firstElementChild;
+    const wrapper = viewport?.parentElement;
+    if (!(thumb instanceof HTMLElement) || !wrapper) return;
+    const snap = () => {
+      const dpr = window.devicePixelRatio;
+      thumb.style.width = "";
+      thumb.style.marginLeft = "";
+      const width = thumb.getBoundingClientRect().width;
+      thumb.style.width = `${Math.round(width * dpr) / dpr}px`;
+      const x = thumb.getBoundingClientRect().x;
+      thumb.style.marginLeft = `${Math.round(x * dpr) / dpr - x}px`;
+    };
+    snap();
+    const observer = new ResizeObserver(snap);
+    observer.observe(wrapper);
+    // a zoom change resizes the window but can leave the wrapper's CSS size as is
+    window.addEventListener("resize", snap);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", snap);
+    };
+  }, [dataDocumentError]);
 
   const [isFindOpen, setIsFindOpen] = useState(false);
   const [isSecondStepOpen, setIsSecondStepOpen] = useState(false);
@@ -748,7 +798,7 @@ export const TextAnnotator = ({
     dragHandleProps: menuDragHandleProps,
     draggableRef: menuDraggableRef,
     dragOffset: menuDragOffset,
-  } = useAnnotatorMenuDrag();
+  } = useAnnotatorMenuDrag({ blurOnDragStart: true });
 
   /** Keeps keyboard focus on the annotator canvas when using menu controls; skips inputs and dropdowns so they stay interactive. */
   // const handleMenuPointerDownCapture = useCallback(
@@ -837,8 +887,8 @@ export const TextAnnotator = ({
   const { isFetching: isFetchingAnchorEntities } = useQuery({
     queryKey: ["anchorEntities", selectedAnchors],
     queryFn: async () => {
-      const uniqueAnchors = [...new Set(selectedAnchors)];
-      const entities = await api.entitiesGet(uniqueAnchors.map((anchor) => anchor.getTagName()));
+      const entityIds = [...new Set(selectedAnchors.map((anchor) => anchor.getTagName()))];
+      const entities = await api.entitiesGet(entityIds);
 
       const data = entities.data ?? [];
 
@@ -869,6 +919,18 @@ export const TextAnnotator = ({
     await handleSaveNewContent(true);
     handleRefreshEntityAndStatement(entityId);
     toast.info(`Anchor created ${entityId}.`);
+  };
+
+  const sourceLanguage = userData?.options.defaultStatementLanguage;
+
+  const handleAddEntityAnchor = (entity: IEntity, elvl: EntityEnums.Elvl): Promise<void> => {
+    if (elvl === EntityEnums.Elvl.Textual && isForeignLanguageEntity(entity, sourceLanguage)) {
+      toast.info(
+        `Anchored entity language (${entity.language}) does not correspond with the user statement language (${sourceLanguage}). Anchor epistemic level changed to "inferential".`,
+      );
+      return handleAddAnchor(entity.id, EntityEnums.Elvl.Inferential);
+    }
+    return handleAddAnchor(entity.id, elvl);
   };
 
   const handleRefreshEntityAndStatement = (entityId: string) => {
@@ -1053,6 +1115,7 @@ export const TextAnnotator = ({
           // Server content is newer (e.g. another user added anchors) — update
           // the annotator's text in place, preserving scroll position.
           annotator.updateText(newContent);
+          dropHitsOnEdit();
           reuseExistingInstance(newContent);
         }
       } else {
@@ -1115,6 +1178,7 @@ export const TextAnnotator = ({
       // lib's warning checks (only paste/replace/anchor ops do). Re-validate
       // here so broken anchors surface immediately while editing (#2601).
       newAnnotator.checkAnchors();
+      dropHitsOnEdit();
     });
 
     // Structured warnings drive the warnings panel (#2601). onWarning carries
@@ -1541,6 +1605,9 @@ export const TextAnnotator = ({
   const [isExtendToWholeWordMode, setIsExtendToWholeWordMode] = useState<boolean>(false);
   const [isWholeWordOnlyMode, setIsWholeWordOnlyMode] = useState<boolean>(false);
   const [searchActiveOccurence, setSearchActiveOccurence] = useState<number>(0);
+  // While true the active hit is not selected in the text: the hits were
+  // searched again under an edit, and Next, Previous or Replace selects it.
+  const [isOccurenceSelectionDeferred, setIsOccurenceSelectionDeferred] = useState<boolean>(false);
 
   // annotate tool
   // entities to anchor, applied together so one match can carry several anchors
@@ -1561,7 +1628,7 @@ export const TextAnnotator = ({
 
   // Handle search occurrence selection
   useEffect(() => {
-    if (searchOccurences !== null) {
+    if (searchOccurences !== null && !isOccurenceSelectionDeferred) {
       const newSelectedOccurence = searchOccurences[searchActiveOccurence];
 
       if (newSelectedOccurence) {
@@ -1572,15 +1639,12 @@ export const TextAnnotator = ({
         annotator?.clearSelection();
       }
     }
-  }, [searchActiveOccurence, searchOccurences]);
+  }, [searchActiveOccurence, searchOccurences, isOccurenceSelectionDeferred]);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 500);
 
-  const [searchRefreshKey, setSearchRefreshKey] = useState<number>(0);
-  const refreshSearch = useCallback(() => setSearchRefreshKey((key) => key + 1), []);
-
-  // Execute search, react to width changes
-  useAnnotatorSearch({
+  // Execute search, react to width changes and text edits
+  const { refreshSearch, dropHitsOnEdit } = useAnnotatorSearch({
     annotator,
     debouncedSearchTerm,
     isRegexMode,
@@ -1589,10 +1653,10 @@ export const TextAnnotator = ({
     isWholeWordOnlyMode,
     isCaseSensitiveMode,
     annotatorMode,
-    searchRefreshKey,
     setSearchOccurences,
     setSearchActiveOccurence,
     setSelectedText,
+    setIsOccurenceSelectionDeferred,
   });
 
   const isSearchAllowed = useMemo<boolean>(() => {
@@ -1612,11 +1676,20 @@ export const TextAnnotator = ({
 
   const goToNextOccurence = useCallback(() => {
     if (searchOccurences === null || searchOccurences.length === 0) return;
-    if (searchActiveOccurence + 1 >= searchOccurences.length) {
+    // a deferred hit is shown in place, which wraps nothing
+    if (!isOccurenceSelectionDeferred && searchActiveOccurence + 1 >= searchOccurences.length) {
       notifySearchWrap("Reached the end of results. Continuing from the beginning.");
     }
-    setSearchActiveOccurence((searchActiveOccurence + 1) % searchOccurences.length);
-  }, [searchOccurences, searchActiveOccurence]);
+    setSearchActiveOccurence(
+      stepOccurenceIndex(
+        searchActiveOccurence,
+        searchOccurences.length,
+        1,
+        isOccurenceSelectionDeferred,
+      ),
+    );
+    setIsOccurenceSelectionDeferred(false);
+  }, [searchOccurences, searchActiveOccurence, isOccurenceSelectionDeferred]);
 
   const goToPreviousOccurence = useCallback(() => {
     if (searchOccurences === null || searchOccurences.length === 0) return;
@@ -1624,9 +1697,15 @@ export const TextAnnotator = ({
       notifySearchWrap("Reached the beginning of results. Continuing from the end.");
     }
     setSearchActiveOccurence(
-      (searchActiveOccurence - 1 + searchOccurences.length) % searchOccurences.length,
+      stepOccurenceIndex(
+        searchActiveOccurence,
+        searchOccurences.length,
+        -1,
+        isOccurenceSelectionDeferred,
+      ),
     );
-  }, [searchOccurences, searchActiveOccurence]);
+    setIsOccurenceSelectionDeferred(false);
+  }, [searchOccurences, searchActiveOccurence, isOccurenceSelectionDeferred]);
 
   // Bumped on every Ctrl/Cmd+F so the effect below re-runs even when the
   // keypress leaves both isFindOpen and searchTerm at their current values.
@@ -1782,6 +1861,7 @@ export const TextAnnotator = ({
           }
           selectedAnchorTagNames={selectedAnchorTagNames}
           selectedText={selectedText}
+          sourceLanguage={sourceLanguage}
         />
       )}
 
@@ -1800,6 +1880,7 @@ export const TextAnnotator = ({
           setSearchTerm={setSearchTerm}
           findInputRef={findInputRef}
           searchOccurences={searchOccurences}
+          isOccurenceSelectionDeferred={isOccurenceSelectionDeferred}
           refreshSearch={refreshSearch}
           searchActiveOccurence={searchActiveOccurence}
           setSearchActiveOccurence={setSearchActiveOccurence}
@@ -1934,10 +2015,12 @@ export const TextAnnotator = ({
                       anchors={selectedAnchors}
                       text={selectedText}
                       entities={storedEntities}
-                      onAnchorAdd={handleAddAnchor}
+                      onAnchorAdd={handleAddEntityAnchor}
                       onCreateTerritory={onCreateTerritory}
                       onCreateStatement={onCreateStatement}
                       annotatorPositionHierarchy={annotatorPositionHierarchy}
+                      documentAnchors={dataDocument.anchors}
+                      selectionIndex={selectionStartIndex}
                       onRemoveAnchor={isMenuReadOnly ? undefined : onRemoveAnchor}
                       onUpdateAnchor={isMenuReadOnly ? undefined : onUpdateAnchor}
                       onMoveAnchorBoundary={isMenuReadOnly ? undefined : handleMoveAnchorBoundary}
@@ -1979,7 +2062,7 @@ export const TextAnnotator = ({
                   top: xmlMarkupAnchorHover.y + 12,
                   zIndex: ANNOTATOR_OVERLAY_Z.anchorHoverPreview,
                   pointerEvents: "auto",
-                  maxWidth: 340,
+                  maxWidth: 500,
                   borderRadius: 4,
                   backgroundColor: theme.color.white,
                   boxShadow: "0 4px 14px rgba(0,0,0,0.12)",
@@ -2009,7 +2092,7 @@ export const TextAnnotator = ({
                   entityId={xmlMarkupAnchorHover.entityId}
                   disableTooltip={false}
                   disableDoubleClick={false}
-                  tagMaxWidth={150}
+                  fullWidth
                 />
               </div>
             </FloatingPortal>
@@ -2081,9 +2164,10 @@ export const TextAnnotator = ({
             editActionsVisible={editActions.visible}
             editActionsDisabled={editActions.disabled}
             onDiscard={() => {
-              if (dataDocument?.content) {
+              if (dataDocument?.content !== undefined) {
                 annotator?.updateText(dataDocument.content);
                 syncTextFromDocument(dataDocument.content);
+                dropHitsOnEdit();
               }
             }}
             onSave={requestSave}

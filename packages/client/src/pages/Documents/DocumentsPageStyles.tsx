@@ -1,31 +1,10 @@
+import { squircle } from "Theme/squircle";
 import styled, { css } from "styled-components";
-import { StyledScrollbar } from "components/basic/CustomScrollbar/CustomScrollbarStyles";
 import { IcoDownload, IcoFileText } from "Theme/icons";
 
 /**
- * Documents grid can scroll on both axes; the library’s gutter margin/padding can break horizontal extent.
- * Neutralize that here only (shared CustomScrollbar stays unchanged) and hide the *native* overflow
- * scrollbar on the scroller so only the custom tracks show.
- */
-export const DocumentsStyledScrollbar = styled(StyledScrollbar)`
-  .ScrollbarsCustom-Scroller {
-    margin-right: 0 !important;
-    margin-bottom: 0 !important;
-    padding-right: 0 !important;
-    padding-bottom: 0 !important;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    &::-webkit-scrollbar {
-      display: none;
-      width: 0;
-      height: 0;
-    }
-  }
-`;
-
-/**
  * Box body. The table is as wide as its columns need and sits in the middle of
- * the box - stretched across a wide monitor, a document's name and its anchor
+ * the box - stretched across a wide monitor, a document's name and its entity
  * counts end up at opposite edges of the screen.
  *
  * The toolbar, the list and the upload area are one vertically centered group,
@@ -55,7 +34,7 @@ export const StyledDocumentsColumn = styled.div`
   padding: ${({ theme }) => theme.space[4]};
   background-color: ${({ theme }) => theme.color["white"]};
   border: 1px solid ${({ theme }) => theme.color["gray"][300]};
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
   box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
 `;
 
@@ -93,6 +72,8 @@ export const StyledGrid = styled.div`
   display: grid;
   grid-template-columns: ${documentsGridColumns};
   align-items: stretch;
+  /* parts neighbouring highlighted rows, whose fills have rounded ends */
+  row-gap: 2px;
   min-width: min-content;
   margin-bottom: 0.5rem;
 `;
@@ -105,7 +86,10 @@ export const StyledGridHeader = styled.div`
  * Cells are grid items of the shared grid, so the row itself lays out nothing
  * and the hover fill has to be painted on the cells it contains.
  */
-export const StyledDocumentRow = styled.div`
+interface StyledDocumentRow {
+  $selected?: boolean;
+}
+export const StyledDocumentRow = styled.div<StyledDocumentRow>`
   display: contents;
 
   /* Controls inside a cell (the suggester's focus ring and create button, an
@@ -129,6 +113,26 @@ export const StyledDocumentRow = styled.div`
     border-top-right-radius: ${({ theme }) => theme.borderRadius["default"]};
     border-bottom-right-radius: ${({ theme }) => theme.borderRadius["default"]};
   }
+
+  /* a row picked for export keeps its fill while hovered */
+  ${({ $selected, theme }) =>
+    $selected &&
+    css`
+      > * {
+        background-color: ${theme.color["tableCheckedRow"]};
+      }
+      &:hover > * {
+        background-color: ${theme.color["tableCheckedRow"]};
+      }
+      > *:first-child {
+        border-top-left-radius: ${theme.borderRadius["default"]};
+        border-bottom-left-radius: ${theme.borderRadius["default"]};
+      }
+      > *:last-child {
+        border-top-right-radius: ${theme.borderRadius["default"]};
+        border-bottom-right-radius: ${theme.borderRadius["default"]};
+      }
+    `}
 `;
 
 export const StyledSortableHeaderCell = styled.button<{ $active?: boolean }>`
@@ -214,12 +218,6 @@ export const StyledSelectHeaderCell = styled.div`
   ${stickyHeaderCell}
 `;
 
-/** Disabled rows keep the box in place so the column stays aligned */
-export const StyledDisabledSelect = styled.div`
-  opacity: 0.4;
-  cursor: not-allowed;
-`;
-
 export const StyledTitleWrap = styled.div<{ $editable: boolean }>`
   display: flex;
   align-items: center;
@@ -269,29 +267,86 @@ export const StyledCountTag = styled.div`
   cursor: default;
 `;
 
-export const StyledInputWrap = styled.div`
+export const StyledInputRow = styled.div`
+  display: flex;
+  gap: ${({ theme }) => theme.space[2]};
+  min-width: 40rem;
+  margin-top: ${({ theme }) => theme.space[2]};
+  flex-shrink: 0;
+`;
+
+const stripes = (gap: string, stripe: string) => `repeating-linear-gradient(
+  -45deg,
+  ${gap},
+  ${gap},
+  2px,
+  ${stripe} 1px,
+  ${stripe} 12px
+)`;
+
+/**
+ * Upload is striped and create is a dashed outline, so the two buttons side by
+ * side read as two different actions.
+ */
+export const StyledInputWrap = styled.button<{ $dashed?: boolean }>`
   color: ${({ theme }) => theme.color["black"]};
   height: 5rem;
-  min-width: 40rem;
-  margin-top: 1rem;
+  flex: 1;
   padding: 0.3rem 1rem;
   display: flex;
+  gap: ${({ theme }) => theme.space[2]};
   justify-content: center;
   align-items: center;
   flex-shrink: 0;
-  border-radius: ${({ theme }) => theme.borderRadius["default"]};
+  ${({ theme }) => squircle(theme.borderRadius.lg)}
+  border: none;
   cursor: pointer;
+  font-family: inherit;
   font-size: ${({ theme }) => theme.fontSize["sm"]};
-  background: ${({ theme }) => `
-    repeating-linear-gradient(
-    -45deg,
-    ${theme.color.white},
-    ${theme.color.white},
-    2px,
-    ${theme.color.uploadDocumentBg} 1px,
-    ${theme.color.uploadDocumentBg} 12px
-  )
-  `};
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+
+  &:hover {
+    color: ${({ theme }) => theme.color["primary"]};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.color["primary"]};
+    outline-offset: 2px;
+  }
+
+  ${({ theme, $dashed }) =>
+    $dashed
+      ? css`
+          border: 2px dashed ${theme.color.uploadDocumentBg};
+          background-color: transparent;
+          &:hover {
+            background-color: ${theme.color.uploadDocumentBg};
+          }
+        `
+      : css`
+          background: ${stripes(theme.color.white, theme.color.uploadDocumentBg)};
+
+          /* A gradient cannot be transitioned, so the darker stripes sit on a
+             layer of their own that fades in. */
+          position: relative;
+          isolation: isolate;
+          &::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            border-radius: inherit;
+            corner-shape: inherit;
+            background: ${stripes(theme.color.white, theme.color.uploadDocumentBgHover)};
+            opacity: 0;
+            transition: opacity 0.15s;
+          }
+          &:hover::before {
+            opacity: 1;
+          }
+        `}
 `;
 
 /** The solid export glyph reads larger than the others at the same size, so it is 1px smaller. */

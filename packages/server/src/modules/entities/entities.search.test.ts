@@ -1,15 +1,20 @@
 import { apiPath } from "@common/constants";
 import Document from "@models/document/document";
-import { StatementActant, StatementAction } from "@models/statement/statement";
+import {
+  StatementActant,
+  StatementAction,
+  StatementTerritory,
+} from "@models/statement/statement";
 import { testErroneousResponse } from "@modules/common.test";
 import { Db } from "@service/storage";
-import { deleteEntities } from "@service/shorthands";
+import Territory from "@models/territory/territory";
+import { createEntity, deleteEntities } from "@service/shorthands";
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import { BadParams } from "@inkvisitor/shared/types/errors";
 import { prepareEntity } from "@models/entity/entity.test";
 import { Response } from "supertest";
 import "ts-jest";
-import { getAuthenticatedAgent } from "@modules/testAuth";
+import { getAuthenticatedAgent } from "../../test/testAuth";
 import { prepareStatement } from "@models/statement/statement.test";
 import { pool } from "@middlewares/db";
 
@@ -118,6 +123,17 @@ describe("Entities search (params)", function () {
       db = new Db();
       await db.initDb();
 
+      const territory = new Territory({ id: `root-${Math.random()}` });
+      await createEntity(db, territory);
+      statement.data.territory = new StatementTerritory({
+        territoryId: territory.id,
+        order: 0,
+      });
+      anchoredStatement.data.territory = new StatementTerritory({
+        territoryId: territory.id,
+        order: 1,
+      });
+
       await action.save(db.connection);
 
       await entity.save(db.connection);
@@ -146,6 +162,53 @@ describe("Entities search (params)", function () {
           .expect((res: Response) => {
             expect(res.body[0].id).toEqual(entity.id);
           });
+      });
+    });
+
+    describe("search with a limit", () => {
+      it("keeps the best ranked results, not the first ones by id", async () => {
+        // "anchored-statement" sorts first by id, "statement" first by rank
+        await authAgent
+          .get(`${apiPath}/entities`)
+          .query({ labelOrId: "statement*", limit: 1 })
+          .expect(200)
+          .expect((res: Response) => {
+            expect(res.body.map((e: { id: string }) => e.id)).toEqual([statement.id]);
+          });
+      });
+
+      it("gives the full search's first results, whole", async () => {
+        // "entity" and "action" tie on label length
+        const get = async (limit?: number) =>
+          (
+            await authAgent
+              .get(`${apiPath}/entities`)
+              .query({ labelOrId: "*t*", ...(limit ? { limit } : {}) })
+              .expect(200)
+          ).body;
+        const full = await get();
+        expect(full.length).toBeGreaterThanOrEqual(5);
+        for (const limit of [1, 2, 3, full.length]) {
+          expect(await get(limit)).toEqual(full.slice(0, limit));
+        }
+      });
+
+      it("keeps the order of the given entity ids", async () => {
+        const ids = [statement.id, action.id, entity.id].join(",");
+        await authAgent
+          .get(`${apiPath}/entities`)
+          .query({ entityIds: ids, limit: 2 })
+          .expect(200)
+          .expect((res: Response) => {
+            expect(res.body.map((e: { id: string }) => e.id)).toEqual([statement.id, action.id]);
+          });
+      });
+
+      it("refuses a limit that is not a positive integer", async () => {
+        await authAgent
+          .get(`${apiPath}/entities`)
+          .query({ labelOrId: "statement*", limit: 0 })
+          .expect(testErroneousResponse.bind(undefined, new BadParams("")));
       });
     });
 
