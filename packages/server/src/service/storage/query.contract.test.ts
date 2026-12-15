@@ -226,6 +226,17 @@ describe("entity search", () => {
     expect(await storage.entities.labelsOf(conn, [])).toEqual([]);
   });
 
+  it("searchLabels gives the search's matches as id and labels", async () => {
+    const rows = await storage.entities.searchLabels(conn, { class: C.Person });
+    expect(rows.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: "p-1", labels: ["Anna Nováková"] },
+      { id: "p-2", labels: [] },
+    ]);
+    expect((await storage.entities.searchLabels(conn, { label: "star" })).map((r) => r.id).sort()).toEqual(
+      await search({ label: "star" })
+    );
+  });
+
   describe("Czech accents", () => {
     const labels = {
       "d-1": "Evelín Teměř Jr.",

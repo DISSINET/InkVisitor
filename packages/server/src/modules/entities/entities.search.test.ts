@@ -177,6 +177,33 @@ describe("Entities search (params)", function () {
           });
       });
 
+      it("gives the full search's first results, whole", async () => {
+        // "entity" and "action" tie on label length
+        const get = async (limit?: number) =>
+          (
+            await authAgent
+              .get(`${apiPath}/entities`)
+              .query({ labelOrId: "*t*", ...(limit ? { limit } : {}) })
+              .expect(200)
+          ).body;
+        const full = await get();
+        expect(full.length).toBeGreaterThanOrEqual(5);
+        for (const limit of [1, 2, 3, full.length]) {
+          expect(await get(limit)).toEqual(full.slice(0, limit));
+        }
+      });
+
+      it("keeps the order of the given entity ids", async () => {
+        const ids = [statement.id, action.id, entity.id].join(",");
+        await authAgent
+          .get(`${apiPath}/entities`)
+          .query({ entityIds: ids, limit: 2 })
+          .expect(200)
+          .expect((res: Response) => {
+            expect(res.body.map((e: { id: string }) => e.id)).toEqual([statement.id, action.id]);
+          });
+      });
+
       it("refuses a limit that is not a positive integer", async () => {
         await authAgent
           .get(`${apiPath}/entities`)
