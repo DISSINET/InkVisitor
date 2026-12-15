@@ -33,6 +33,7 @@ import {
 } from "../types";
 import { unwrap } from "./conn";
 import { SearchQuery, searchWordByWord } from "./search";
+import { QUERY_RUN_OPTIONS } from "./query/run-options";
 import { TABLE } from "../names";
 export { TABLE };
 
@@ -259,6 +260,16 @@ export const entities: EntityStore = {
     }
     query.fromFilters(filters);
     return query.run(unwrap(conn));
+  },
+
+  async searchLabels(conn, filters) {
+    const query = new SearchQuery();
+    query.fromFilters(filters);
+    const rows = (await query.query.pluck("id", "labels").run(unwrap(conn), QUERY_RUN_OPTIONS)) as {
+      id: string;
+      labels?: string[];
+    }[];
+    return rows.map((row) => ({ id: row.id, labels: row.labels ?? [] }));
   },
 };
 
