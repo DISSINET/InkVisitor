@@ -3,10 +3,21 @@
 ## JSON import
 
 - An imported Entity whose id is already in the database, or one picked by its labels, can be appended to the stored Entity: the import adds what it lacks, and differing single values become conflicts to settle (#3400)
-- The import opens as drafts listed by class beside Detail, to review and edit before anything is written: leave drafts out, undo an append, create new drafts from the suggesters, and filter or step through the list
+- The draft editing is redesigned for easier work with imported drafts. They are listed by class beside Detail, where you can leave drafts out, undo an append, create new drafts from the suggesters, and filter or step through the list
 - Validate is renamed Review (#3496)
+
+## Improvements
+
+- The entity suggester shows its 200 best ranked matches, so short prefixes answer faster
+- The Backups page shows PostgreSQL or RethinkDB backups, switched above the list, PostgreSQL by default (#3497)
 
 ## Fixes
 
-- The geocoding settings are requested only on the Geocoding page and in its settings modal
 - Restoring a deleted entity no longer closes all Detail tabs
+
+## Development (Technical)
+
+- A search with a limit ranks entities on ids and labels first, then loads only the kept entities
+- The slow log names the method, query parameter names, status and requests in flight, and logs cancelled requests
+- A warning is logged when a request has to queue for a database connection
+- The geocoding settings are requested only on the Geocoding page and in its settings modal
