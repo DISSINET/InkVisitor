@@ -1,18 +1,20 @@
 import { IResponseBackup } from "@inkvisitor/shared/types";
 import { useQuery } from "@tanstack/react-query";
 import api from "api";
-import { Box, Loader, Panel } from "components";
+import { Box, Button, Loader, Panel, SwitchGroup } from "components";
 import { useTheme } from "hooks";
 import React, { useState } from "react";
 import { FaDownload } from "react-icons/fa";
 import { BeatLoader } from "react-spinners";
 import { useAppSelector } from "redux/hooks";
+import { ButtonSize } from "types";
 import {
   StyledBackupFileName,
   StyledBackupId,
   StyledBackupsColumn,
   StyledBackupsContent,
   StyledCell,
+  StyledDbTypeSwitch,
   StyledDownloadLink,
   StyledDownloadOverlay,
   StyledDownloadOverlayLabel,
@@ -29,6 +31,19 @@ import {
 // How long the overlay lingers after the auto-download fires, so the user can
 // actually read the link / use it as a fallback if the auto-click is blocked.
 const OVERLAY_LINGER_MS = 4000;
+
+type DbType = "postgres" | "rethinkdb";
+
+const DB_TYPES: { value: DbType; label: string }[] = [
+  { value: "postgres", label: "PostgreSQL" },
+  { value: "rethinkdb", label: "RethinkDB" },
+];
+
+// PostgreSQL archives are `<db>_pg_backup.tar.gz` from the cluster CronJob and
+// `backup_<date>_<db>_pg.tar.gz` from backup-pg.sh; every other archive is a
+// RethinkDB dump
+const backupDbType = (id: string): DbType =>
+  /_pg(_backup)?\.tar\.gz$/.test(id) ? "postgres" : "rethinkdb";
 
 /**
  * A backup id is `<date folder>/<file name>`, and every folder holds the same
@@ -70,6 +85,9 @@ export const BackupsPage: React.FC = () => {
     },
     enabled: api.isLoggedIn(),
   });
+
+  const [dbType, setDbType] = useState<DbType>("postgres");
+  const shownBackups = backups.filter((backup) => backupDbType(backup.id) === dbType);
 
   const [download, setDownload] = useState<{
     backupId: string;
@@ -119,6 +137,29 @@ export const BackupsPage: React.FC = () => {
       <Box label="Backups" height={contentHeight} noFrame disableScroll>
         <StyledBackupsContent>
           <StyledBackupsColumn>
+            <StyledDbTypeSwitch>
+              <SwitchGroup activeIndex={DB_TYPES.findIndex(({ value }) => value === dbType)}>
+                {DB_TYPES.map(({ value, label }) => {
+                  const active = dbType === value;
+                  return (
+                    <Button
+                      key={value}
+                      label={label}
+                      shape="rounded-sm"
+                      size={ButtonSize.Medium}
+                      noBorder
+                      onClick={() => setDbType(value)}
+                      color={active ? "primary" : "greyer"}
+                      inverted
+                      noBackground
+                      textColor={active ? "white" : undefined}
+                      noHoverBackground={active}
+                      textRegular={!active}
+                    />
+                  );
+                })}
+              </SwitchGroup>
+            </StyledDbTypeSwitch>
             <StyledGridScrollArea>
               <StyledGrid>
                 <StyledGridHeader>
@@ -126,7 +167,7 @@ export const BackupsPage: React.FC = () => {
                   <StyledHeaderCell>Created</StyledHeaderCell>
                   <StyledHeaderCell $alignRight>Size</StyledHeaderCell>
                 </StyledGridHeader>
-                {backups.map((backup) => {
+                {shownBackups.map((backup) => {
                   const [backupId, fileName] = splitBackupId(backup.id);
                   return (
                     <StyledRow key={backup.id}>
@@ -149,7 +190,7 @@ export const BackupsPage: React.FC = () => {
                   );
                 })}
               </StyledGrid>
-              {!isFetching && backups.length === 0 && <StyledEmpty>No backups found.</StyledEmpty>}
+              {!isFetching && shownBackups.length === 0 && <StyledEmpty>No backups found.</StyledEmpty>}
             </StyledGridScrollArea>
 
             <Loader show={isFetching} size={50} />

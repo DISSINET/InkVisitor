@@ -34,6 +34,10 @@ export const StyledBackupsColumn = styled.div`
   box-shadow: ${({ theme }) => theme.boxShadow["normal"]};
 `;
 
+export const StyledDbTypeSwitch = styled.div`
+  margin-bottom: ${({ theme }) => theme.space[3]};
+`;
+
 export const StyledDownloadOverlay = styled.div<{ $show: boolean }>`
   display: ${({ $show }) => ($show ? "flex" : "none")};
   align-items: center;
