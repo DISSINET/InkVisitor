@@ -138,6 +138,17 @@ export const entities: EntityStore = {
     const p = new Params();
     return selectEntities(conn, searchWhere(filters, opts?.seedIds, p), p.list);
   },
+
+  // the generated column, so the matching documents are never read
+  async searchLabels(conn, filters) {
+    const p = new Params();
+    const res = await q(
+      conn,
+      `SELECT id, labels FROM ${ident(TABLE.entities)} WHERE ${searchWhere(filters, undefined, p)} ORDER BY id`,
+      p.list
+    );
+    return res.rows as { id: string; labels: string[] }[];
+  },
 };
 
 export const relations: RelationStore = {

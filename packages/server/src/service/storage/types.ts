@@ -123,6 +123,8 @@ export interface EntityStore extends TableStore<IEntity> {
   labelsOf(conn: Conn, ids: string[]): Promise<{ id: string; labels?: string[] }[]>;
   /** entity search; `seedIds` restricts the scan to those rows before any filter */
   search(conn: Conn, filters: SearchFilters, opts?: { seedIds?: string[] }): Promise<IEntity[]>;
+  /** the same search, giving each match's id and labels only (no labels = []) */
+  searchLabels(conn: Conn, filters: SearchFilters): Promise<{ id: string; labels: string[] }[]>;
 }
 
 export interface RelationStore extends TableStore<RelationTypes.IRelation> {
