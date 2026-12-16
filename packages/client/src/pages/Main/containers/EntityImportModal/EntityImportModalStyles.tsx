@@ -422,7 +422,8 @@ export const StyledConflictOption = styled.button<{ $selected: boolean }>`
 
 export const StyledConflictSide = styled.span`
   flex-shrink: 0;
-  width: 4.5rem;
+  min-width: 4.5rem;
+  white-space: nowrap;
   opacity: 0.7;
 `;
 
