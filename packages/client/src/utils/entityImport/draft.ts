@@ -9,7 +9,13 @@ import {
 } from "@inkvisitor/shared/types";
 import { EntityWrites, ImportMarks, LOCAL_WRITE_RESPONSE } from "hooks/useEntityEditing";
 import { v4 as uuidv4 } from "uuid";
-import { AppendInfo, applyConflictChoice, findProp, propConflictId } from "./appendMerge";
+import {
+  AppendInfo,
+  applyConflictChoice,
+  findProp,
+  PARENT_PATH,
+  propConflictId,
+} from "./appendMerge";
 import { buildEntityJson } from "./entityJson";
 import { count, getAtPath, isPlainObject, sameJson, setAtPath, unique } from "./helpers";
 import { normalizeEntities } from "./normalizeEntities";
@@ -67,7 +73,8 @@ export const appendTargetsOf = (draft: ImportDraft): Record<string, IEntity> =>
 
 /**
  * The drafts with one entity id replaced by another wherever it appears: as an
- * entity's own id, in metaprops, references, territory data and relations.
+ * entity's own id, in metaprops, references, territory data, relations and
+ * the parent conflicts of appended territories.
  */
 export const replaceEntityId = (draft: ImportDraft, fromId: string, toId: string): ImportDraft => {
   const swap = (id: string) => (id === fromId ? toId : id);
@@ -117,6 +124,26 @@ export const replaceEntityId = (draft: ImportDraft, fromId: string, toId: string
     })),
     createdIds: draft.createdIds?.map(swap),
     leftOutIds: draft.leftOutIds?.map(swap),
+    // a parent conflict ends when its imported parent becomes the stored one
+    appends:
+      draft.appends &&
+      Object.fromEntries(
+        Object.entries(draft.appends).map(([id, append]) => [
+          id,
+          {
+            ...append,
+            conflicts: append.conflicts.flatMap((conflict) => {
+              if (conflict.path !== PARENT_PATH) {
+                return [conflict];
+              }
+              const imported = swap(conflict.imported);
+              return imported === conflict.stored
+                ? []
+                : [{ ...conflict, imported, importedValue: imported }];
+            }),
+          },
+        ])
+      ),
   };
 };
 

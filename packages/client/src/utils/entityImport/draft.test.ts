@@ -395,6 +395,34 @@ describe("replaceEntityId", () => {
       ["hound", "stored-dog"],
     ]);
   });
+
+  it("swaps a draft parent in a parent conflict, ending one that names the stored parent", () => {
+    const draft: ImportDraft = {
+      ...baseDraft(),
+      appends: {
+        a: {
+          stored: existingEntity("a"),
+          conflicts: [
+            {
+              path: "data.parent.territoryId",
+              label: "parent territory",
+              stored: "T0",
+              imported: "new-t",
+              storedValue: "T0",
+              importedValue: "new-t",
+              useImported: true,
+            },
+          ],
+          skipped: {} as never,
+        },
+      },
+    };
+
+    expect(replaceEntityId(draft, "new-t", "stored-t").appends!.a.conflicts).toMatchObject([
+      { imported: "stored-t", importedValue: "stored-t", useImported: true },
+    ]);
+    expect(replaceEntityId(draft, "new-t", "T0").appends!.a.conflicts).toEqual([]);
+  });
 });
 
 describe("issuesWithEntityIds", () => {

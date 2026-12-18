@@ -121,6 +121,45 @@ describe("rebaseEntity", () => {
     expect(resolved.conflicts).toEqual([]);
   });
 
+  it("keeps the parent picked from the import, in the order the database holds now", () => {
+    const territory = (parentId: string, order: number) =>
+      entity({
+        class: EntityEnums.Class.Territory,
+        data: { parent: { territoryId: parentId, order } },
+      });
+    const settled = {
+      path: "data.parent.territoryId",
+      label: "parent territory",
+      stored: "T0",
+      imported: "T5",
+      storedValue: "T0",
+      importedValue: "T5",
+      useImported: true,
+    } as AppendConflict;
+
+    // the database reordered the territory among its children meanwhile
+    const reordered = rebaseEntity(
+      territory("T0", 1),
+      territory("T5", 1),
+      territory("T0", 2),
+      [settled],
+      labelOf
+    );
+    expect(reordered.entity.data.parent).toEqual({ territoryId: "T5", order: 2 });
+    expect(reordered.conflicts).toMatchObject([{ storedValue: "T0", useImported: true }]);
+
+    // the database moved it with no choice made here
+    const moved = rebaseEntity(
+      territory("T0", 1),
+      territory("T0", 1),
+      territory("T7", 4),
+      [],
+      labelOf
+    );
+    expect(moved.entity.data.parent).toEqual({ territoryId: "T7", order: 4 });
+    expect(moved.conflicts).toEqual([]);
+  });
+
   it("keeps a type conflict in data that is set to the stored object", () => {
     const storedValue = { from: "1900", to: "1950" };
     const base = entity({ data: { period: storedValue } });

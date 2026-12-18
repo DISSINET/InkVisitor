@@ -1,4 +1,5 @@
 import { EntityEnums, UserEnums } from "@inkvisitor/shared/enums";
+import { IEntity } from "@inkvisitor/shared/types";
 import { normalizeEntities } from "./normalizeEntities";
 import { validateTerritories } from "./territories";
 
@@ -48,5 +49,47 @@ describe("validateTerritories", () => {
       'territory parent loop: "self" → "self"',
     ]);
     expect(ordered).toHaveLength(4);
+  });
+
+  // the stored territories between the input's parents and the root
+  const storedTree = (parents: Record<string, string>) =>
+    new Map(
+      Object.entries(parents).map(([id, parentId]) => [
+        id,
+        {
+          id,
+          class: EntityEnums.Class.Territory,
+          labels: [id],
+          data: { parent: { territoryId: parentId } },
+        } as unknown as IEntity,
+      ])
+    );
+
+  it("reports a stored territory moved inside its own branch", () => {
+    // stored: T0 › a › b › c; the input moves a under c
+    const entities = normalize([territory("a", "c")]);
+    const { errors } = validateTerritories(
+      entities,
+      UserEnums.Role.Admin,
+      storedTree({ c: "b", b: "a" })
+    );
+
+    expect(errors.map((error) => error.message)).toEqual([
+      'territory parent loop: "a" → "c" → "b" → "a"',
+    ]);
+  });
+
+  it("writes a moved territory after the input territory it lands under", () => {
+    // stored: T0 › x › z › s and T0 › r; the input moves x under s and z
+    // under r, so x is under s only once z left x
+    const entities = normalize([territory("x", "s"), territory("z", "r")]);
+    const { errors, ordered } = validateTerritories(
+      entities,
+      UserEnums.Role.Admin,
+      storedTree({ s: "z", r: "T0" })
+    );
+
+    expect(errors).toEqual([]);
+    expect(ordered.map((item) => item.entity.id)).toEqual(["z", "x"]);
   });
 });

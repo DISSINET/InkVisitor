@@ -25,6 +25,7 @@ import {
   findProp,
   ImportDraft,
   pairWarnings,
+  PARENT_PATH,
   propConflictId,
   sameEntityBy,
   STALE_ACTION,
@@ -196,7 +197,9 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
         ? languageDict.find((language) => language.value === value)?.label
         : path === "status"
           ? entityStatusDict.find((status) => status.value === value)?.label
-          : undefined) ?? value;
+          : path === PARENT_PATH
+            ? labelOf(value)
+            : undefined) ?? value;
     return (
       <StyledAppendPanel>
         {onRebase && (

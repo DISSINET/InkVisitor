@@ -376,6 +376,49 @@ describe("appendChanges and storedFields", () => {
   });
 });
 
+describe("a territory's parent", () => {
+  const territory = (parentId: string, order: number) =>
+    concept({
+      id: "council",
+      class: EntityEnums.Class.Territory,
+      data: { parent: { territoryId: parentId, order } },
+    });
+
+  it("is a conflict when the input names another one, and moves only when picked", () => {
+    const stored = territory("T0", 3);
+    const imported = territory("T5", EntityEnums.Order.Last);
+
+    const { entity, conflicts, skipped } = mergeIntoStored(stored, imported, same, {});
+    expect(conflicts).toMatchObject([
+      { path: "data.parent.territoryId", label: "parent territory", stored: "T0", imported: "T5" },
+    ]);
+    expect(skipped.fields).toBe(0);
+    expect(appendChanges(stored, entity)).toEqual({});
+
+    // the order among the children is the server's: the territory goes last
+    const moved = applyConflictChoice(entity, conflicts[0], true);
+    const changes = appendChanges(stored, moved);
+    expect(changes).toEqual({
+      data: { parent: { territoryId: "T5", order: EntityEnums.Order.Last } },
+    });
+    expect(storedFields(stored, changes)).toEqual({
+      data: { parent: { territoryId: "T0", order: 3 } },
+    });
+  });
+
+  it("is skipped when the input names the stored one, whatever the order", () => {
+    const stored = territory("T0", 3);
+    const { conflicts, skipped } = mergeIntoStored(
+      stored,
+      territory("T0", EntityEnums.Order.Last),
+      same,
+      {}
+    );
+    expect(conflicts).toEqual([]);
+    expect(skipped.fields).toBe(1);
+  });
+});
+
 describe("keepStoredIds", () => {
   it("gives matching metaprops their stored ids back", () => {
     const stored = concept({ props: [prop("born", "v-354", [prop("place", "thagaste")])] });

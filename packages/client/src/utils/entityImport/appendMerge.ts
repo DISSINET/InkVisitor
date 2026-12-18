@@ -1,7 +1,7 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
 import { IEntity, IProp, IReference, Relation } from "@inkvisitor/shared/types";
 import { isDuplicateLabel } from "utils/entityLabels";
-import { count, getAtPath, isPlainObject, sameJson, setAtPath } from "./helpers";
+import { count, getAtPath, isPlainObject, parentTerritoryId, sameJson, setAtPath } from "./helpers";
 
 /**
  * A field that holds one value, set differently in the database and in the
@@ -84,8 +84,8 @@ export const emptySkips = (): AppendSkips => ({
   values: 0,
 });
 
-// Detail lets the user edit these; a territory keeps its place in the tree
-// and a resource its document. The status always stays as stored.
+// Detail lets the user edit these; a resource keeps its document. The status
+// always stays as stored.
 const SCALAR_FIELDS = ["detail", "language", "legacyId"] as const;
 
 /**
@@ -157,13 +157,18 @@ const updateProp = (props: IProp[], propId: string, update: (prop: IProp) => IPr
       ? update(prop)
       : { ...prop, children: updateProp(prop.children, propId, update) }
   );
+// mergeIntoStored and appendChanges compare a territory's parent by its id alone
 export const SKIPPED_DATA_KEYS = ["parent", "validations", "documentId"];
+
+/** The conflict on a territory's parent holds the two parent ids. */
+export const PARENT_PATH = "data.parent.territoryId";
 
 const FIELD_LABELS: Record<string, string> = {
   "labels[0]": "main label",
   language: "label language",
   status: "status",
   legacyId: "legacy id",
+  [PARENT_PATH]: "parent territory",
   "data.pos": "part of speech",
   "data.logicalType": "logical type",
   "data.url": "URL",
@@ -511,6 +516,17 @@ export const mergeIntoStored = (
     delete data.logicalType;
   }
   entity.data = mergeData(stored.data ?? {}, data, "data", skipped, conflicts);
+  // the order among the children is not compared: it changes whenever the
+  // tree is reordered, and a territory that moves goes after its new siblings
+  const storedParentId = parentTerritoryId(stored);
+  const importedParentId = parentTerritoryId(imported);
+  if (storedParentId && importedParentId) {
+    if (storedParentId === importedParentId) {
+      skipped.fields++;
+    } else {
+      conflicts.push(conflictOf(PARENT_PATH, storedParentId, importedParentId));
+    }
+  }
   entity.props = mergeProps(stored.props, imported.props, same, skipped, conflicts, given.props);
   entity.references = mergeReferences(stored.references, imported.references, same, skipped);
 
@@ -633,6 +649,14 @@ export const appendChanges = (stored: IEntity, entity: IEntity): Partial<IEntity
     if (!sameJson(storedValue, value)) {
       (changes as Record<string, unknown>)[field] = value;
     }
+  }
+  // the server puts a territory with a new parent after its new siblings
+  const parentId = parentTerritoryId(entity);
+  if (parentId && parentId !== parentTerritoryId(stored)) {
+    changes.data = {
+      ...changes.data,
+      parent: { territoryId: parentId, order: EntityEnums.Order.Last },
+    };
   }
   return changes;
 };

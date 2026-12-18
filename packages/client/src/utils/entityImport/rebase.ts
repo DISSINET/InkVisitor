@@ -6,6 +6,7 @@ import {
   findProp,
   propConflictId,
   labelsDiffer,
+  PARENT_PATH,
   SameEntity,
   sameEntityBy,
   sameReference,
@@ -91,6 +92,24 @@ const rebaseLabels = (base: string[], ours: string[], theirs: string[], rebase: 
   ];
 };
 
+// The parent id is settled as one value; the order among the children is the
+// one the database holds now.
+const rebaseParent = (
+  base: unknown,
+  ours: unknown,
+  theirs: Record<string, unknown>,
+  rebase: Rebase
+): Record<string, unknown> => ({
+  ...theirs,
+  territoryId: resolve(
+    PARENT_PATH,
+    isPlainObject(base) ? base.territoryId : undefined,
+    isPlainObject(ours) ? ours.territoryId : undefined,
+    theirs.territoryId,
+    rebase
+  ),
+});
+
 const rebaseData = (
   base: Record<string, unknown>,
   ours: Record<string, unknown>,
@@ -102,6 +121,10 @@ const rebaseData = (
   for (const key of unique([...Object.keys(theirs), ...Object.keys(ours), ...Object.keys(base)])) {
     const keyPath = `${path}.${key}`;
     const [before, own, stored] = [base[key], ours[key], theirs[key]];
+    if (path === "data" && key === "parent" && isPlainObject(stored)) {
+      out[key] = rebaseParent(before, own, stored, rebase);
+      continue;
+    }
     // a key the draft has a conflict on keeps it whole, whichever side the
     // conflict is set to, so its value is not merged into
     const hadConflict = rebase.previous.some((conflict) => conflict.path === keyPath);
