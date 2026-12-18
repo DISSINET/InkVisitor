@@ -132,8 +132,6 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   const [detailOpenChoice, setDetailOpenChoice] = useState(DEFAULT_DETAIL_OPEN_COUNT);
   const [isValidating, setIsValidating] = useState(false);
   const [inputErrors, setInputErrors] = useState<ImportIssue[]>([]);
-  // the text Review last refused; Review stays off until it is changed
-  const [refusedText, setRefusedText] = useState<string | null>(null);
 
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   // the drafts as Review opened them, to tell whether they were edited
@@ -307,7 +305,9 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     }
   };
 
-  const canValidate = !!text.trim() && text !== refusedText && !isValidating && !!user;
+  // an error that rests on the database can be fixed there in the meantime, so
+  // Review stays on to compare the same text again
+  const canValidate = !!text.trim() && !isValidating && !!user;
   const handleValidate = async () => {
     if (!user) {
       return;
@@ -317,7 +317,6 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       await afterPaint();
       const result = await validateImport(text, validationContext());
       setInputErrors(result.errors);
-      setRefusedText(result.plan ? null : text);
       if (result.plan) {
         const validatedDraft = draftFromPlan(result.plan);
         validatedSnapshot.current = draftSnapshot(validatedDraft);
