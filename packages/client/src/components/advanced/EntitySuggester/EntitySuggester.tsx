@@ -222,7 +222,7 @@ const EntitySuggesterFull: React.FC<
   // Remembers the input typed under a non-Statement class so it can be restored
   // when the user switches away from Statement (statementLabelHint mode).
   const preStatementTypedRef = useRef<string>(initTyped ?? "");
-  const debouncedTyped = useDebounce(typed, 100);
+  const debouncedTyped = useDebounce(typed, 300);
   const [selectedCategory, setSelectedCategory] = useState<
     EntityEnums.Class | EntityEnums.Extension.Any
   >();
