@@ -3,7 +3,7 @@ import { AuditScope } from "@inkvisitor/shared/types/audit";
 import { BadParams } from "@inkvisitor/shared/types/errors";
 import { Query } from "@inkvisitor/shared/types/query";
 import { EventType } from "@inkvisitor/shared/types/stats";
-import { labelPattern, nodeLabel } from "../../../../common/searchLabel";
+import { nodeLabel } from "../../../../common/searchLabel";
 import { TABLE } from "../../names";
 import { Conn } from "../../types";
 import { Params, ident } from "../sql";
@@ -221,7 +221,7 @@ export function filterParts(
     parts.push(`${alias}.doc->'data'->>'pos' = ${anyOf(p, filters.partsOfSpeech)}`);
   }
   if (filters.label) {
-    parts.push(labelMatch(p, labelPattern(...filters.label), `${alias}.labels`));
+    parts.push(labelMatch(p, filters.label, `${alias}.labels`));
   }
   if (filters.createdAfter || filters.createdBefore) {
     parts.push(auditDateInRange(p, alias, "min", filters.createdAfter, filters.createdBefore));

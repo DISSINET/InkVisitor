@@ -2,7 +2,6 @@ import { DbEnums, EntityEnums } from "@inkvisitor/shared/enums";
 import { IEntity, Relation as RelationTypes } from "@inkvisitor/shared/types";
 import { TABLE } from "../names";
 import { Conn, EntityStore, RelationStore, Row } from "../types";
-import { labelPattern } from "../../../common/searchLabel";
 import { labelMatch, searchWhere } from "./search";
 import { Params, encode, ident, indexHolds, indexPredicate } from "./sql";
 import { docs, q, tableStore } from "./tables";
@@ -112,7 +111,7 @@ export const entities: EntityStore = {
       conn,
       `SELECT id FROM ${ident(TABLE.entities)} WHERE id = ANY(${p.add(ids)}::text[]) AND ${labelMatch(
         p,
-        labelPattern(label, leftWildcard, rightWildcard)
+        [label, leftWildcard, rightWildcard]
       )} ORDER BY id`,
       p.list
     );

@@ -5,11 +5,26 @@ import { SearchFilters } from "../types";
 import { Params, arr, ident } from "./sql";
 
 /**
- * true when one of the row's labels matches `pattern`; `labels` names the column, qualified
- * (t.labels) inside a subquery over another entity
+ * true when one of the row's labels matches prepareLabel's parts; `labels` names the column,
+ * qualified (t.labels) inside a subquery over another entity.
+ * The pattern of several words takes PostgreSQL many times longer per label than that of one
+ * word, so a label is tested for the longest word first. The word's pattern is a piece of the
+ * full one, so every label the full one matches passes it.
  */
-export const labelMatch = (p: Params, pattern: string, labels = "labels"): string =>
-  `EXISTS (SELECT 1 FROM unnest(${labels}) l WHERE l ~ ${p.add(pattern)})`;
+export const labelMatch = (
+  p: Params,
+  [label, left, right]: [string, string, string],
+  labels = "labels"
+): string => {
+  const words = label.split(" ").filter(Boolean);
+  const tests = [labelPattern(label, left, right)];
+  if (words.length > 1) {
+    const longest = words.reduce((a, b) => (b.length > a.length ? b : a));
+    tests.unshift(labelPattern(longest, "", ""));
+  }
+  const matches = tests.map((pattern) => `l ~ ${p.add(pattern)}`).join(" AND ");
+  return `EXISTS (SELECT 1 FROM unnest(${labels}) l WHERE ${matches})`;
+};
 
 /**
  * WHERE clauses of the entity search, in the order fromFilters in
@@ -48,15 +63,13 @@ export function searchWhere(filters: SearchFilters, seedIds: string[] | undefine
     where.push(`NOT (class = ANY(${p.add(filters.excluded)}::text[]))`);
   }
   if (filters.label) {
-    const [label, left, right] = prepareLabel(filters.label);
-    where.push(labelMatch(p, labelPattern(label, left, right)));
+    where.push(labelMatch(p, prepareLabel(filters.label)));
   }
   if (filters.labelOrId) {
-    const [label, left, right] = prepareLabel(filters.labelOrId);
     // the id is a prefix of the literal input, without the wildcard the client appends
     const idPrefix = filters.labelOrId.replace(/\*$/, "");
     where.push(
-      `(${labelMatch(p, labelPattern(label, left, right))} OR starts_with(id, ${p.add(idPrefix)}))`
+      `(${labelMatch(p, prepareLabel(filters.labelOrId))} OR starts_with(id, ${p.add(idPrefix)}))`
     );
   }
   if (filters.entityIds) {
