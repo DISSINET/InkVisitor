@@ -3,6 +3,8 @@ import {
   AppendConflict,
   AppendSkips,
   conflictOf,
+  findProp,
+  propConflictId,
   labelsDiffer,
   SameEntity,
   sameEntityBy,
@@ -407,7 +409,15 @@ export const rebaseAppend = (
       [entityId]: {
         ...append,
         stored: current,
-        conflicts,
+        // a metaprop's modifiers keep their conflict while the metaprop is there;
+        // the rebase keeps the value the draft holds
+        conflicts: [
+          ...conflicts,
+          ...append.conflicts.filter((conflict) => {
+            const propId = propConflictId(conflict.path);
+            return propId && findProp(entity.props, propId);
+          }),
+        ],
         skipped: {
           ...append.skipped,
           labels: append.skipped.labels + skipped.labels,

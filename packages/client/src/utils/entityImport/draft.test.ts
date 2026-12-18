@@ -3,6 +3,7 @@ import { IEntity, IProp, ITerritory, Relation } from "@inkvisitor/shared/types";
 import {
   addDraftEntity,
   addStoredRelations,
+  appendConflictCount,
   appendUndoOf,
   buildDraftDetail,
   draftAfterAppend,
@@ -22,6 +23,7 @@ import {
   replaceEntityId,
   replaceUndoEntityId,
   setAllConflictChoices,
+  setRelationConflictChoice,
   storedRelationChanges,
   tabEntities,
   toggleLeftOut,
@@ -1364,6 +1366,142 @@ describe("stored relations of an appended draft", () => {
     expect(draft.relations.map((item) => item.id)).toEqual(["s1"]);
     expect(draft.storedRelations!.map((item) => item.id)).toEqual(["s1", "s2"]);
     expect(storedRelationChanges(draft).deleted).toEqual([syn]);
+  });
+});
+
+describe("relation conflicts", () => {
+  const { PropertyReciprocal } = RelationEnums.Type;
+  const storedPrr = relation("stored-prr", PropertyReciprocal, "dog", "wolf");
+  const conflicted = (): ImportDraft => ({
+    entities: [{ ...newEntity("dog"), id: "dog" }, newEntity("cat")],
+    relations: [relation("imported-prr", PropertyReciprocal, "dog", "cat"), storedPrr],
+    existing: { wolf: existingEntity("wolf") },
+    storedRelations: [storedPrr],
+    appends: {
+      dog: {
+        stored: existingEntity("dog"),
+        conflicts: [],
+        skipped: {} as never,
+        relationConflicts: [
+          { importedId: "imported-prr", stored: [storedPrr], useImported: false },
+        ],
+      },
+    },
+  });
+  const sentPrr = (draft: ImportDraft) =>
+    draftToImportJson(draft).flatMap((entity) =>
+      ((entity as { relations?: { type: string; entityIds: string[] }[] }).relations ?? [])
+        .filter((item) => item.type === PropertyReciprocal)
+        .map((item) => item.entityIds)
+    );
+  const shownPrr = (draft: ImportDraft) =>
+    buildDraftDetail(draft, "dog", UserEnums.RoleMode.Write)!.relations[
+      PropertyReciprocal
+    ]!.connections.map((connection) => connection.id);
+
+  it("keeps the stored relation and sends no imported one until the user picks the import", () => {
+    const draft = conflicted();
+    expect(appendConflictCount(draft, "dog")).toBe(1);
+    expect(sentPrr(draft)).toEqual([]);
+    expect(storedRelationChanges(draft).deleted).toEqual([]);
+    expect(shownPrr(draft)).toEqual(["stored-prr"]);
+
+    const imported = setAllConflictChoices(draft, true);
+    expect(sentPrr(imported)).toEqual([["dog", "cat"]]);
+    expect(storedRelationChanges(imported).deleted).toEqual([storedPrr]);
+    expect(shownPrr(imported)).toEqual(["imported-prr"]);
+
+    expect(setRelationConflictChoice(imported, "dog", 0, false)).toEqual(draft);
+  });
+
+  it("ends the conflict when the imported relation is unlinked, keeping the stored one", () => {
+    const imported = setAllConflictChoices(conflicted(), true);
+    const unlinked = {
+      ...imported,
+      relations: imported.relations.filter((item) => item.id !== "imported-prr"),
+    };
+
+    expect(appendConflictCount(unlinked, "dog")).toBe(0);
+    expect(storedRelationChanges(unlinked).deleted).toEqual([]);
+    expect(shownPrr(unlinked)).toEqual(["stored-prr"]);
+  });
+
+  it("drops a metaprop's modifier conflict from the count once Detail deletes the metaprop", () => {
+    const withProp = newEntity("dog", { props: [{ type: "color", value: "red" }] });
+    const propId = withProp.props[0].id;
+    const draft: ImportDraft = {
+      ...conflicted(),
+      entities: [{ ...withProp, id: "dog" }],
+      appends: {
+        dog: {
+          ...conflicted().appends!.dog,
+          conflicts: [
+            {
+              path: `props#${propId}`,
+              label: "metaprop",
+              stored: '{"certainty":"4"}',
+              imported: '{"certainty":"1"}',
+              storedValue: { certainty: "4" },
+              importedValue: { certainty: "1" },
+              useImported: false,
+            },
+          ],
+        },
+      },
+    };
+    expect(appendConflictCount(draft, "dog")).toBe(2);
+
+    const deleted = {
+      ...draft,
+      entities: draft.entities.map((entity) => ({ ...entity, props: [] })),
+    };
+    expect(appendConflictCount(deleted, "dog")).toBe(1);
+  });
+
+  it("finds the conflict when a draft is appended, under the id its relation keeps", async () => {
+    const storedDog = {
+      ...existingEntity("stored-dog"),
+      detail: "",
+      language: EntityEnums.Language.English,
+      status: EntityEnums.Status.Approved,
+      notes: [],
+      data: {},
+      references: [],
+      props: [],
+      updatedAt: "t1",
+    } as unknown as IEntity;
+    const stored = [storedDog, existingEntity("wolf")];
+    const storedRelation = relation("stored-prr", PropertyReciprocal, "stored-dog", "wolf");
+    const context = {
+      role: UserEnums.Role.Admin,
+      defaultLanguage: EntityEnums.Language.English,
+      source: {
+        getEntities: async (ids: string[]) => stored.filter((entity) => ids.includes(entity.id)),
+        getForwardRelations: async (entityId: string) =>
+          storedRelation.entityIds.includes(entityId) ? [storedRelation] : [],
+      },
+      fromDrafts: true,
+    };
+    const draft: ImportDraft = {
+      entities: [newEntity("dog"), newEntity("cat")],
+      relations: [relation("r1", PropertyReciprocal, "dog", "cat")],
+      existing: {},
+    };
+    const replaced = replaceEntityId(draft, "dog", "stored-dog");
+    const { errors, plan } = await validateImport(
+      JSON.stringify(draftToImportJson(replaced)),
+      context
+    );
+    expect(errors).toEqual([]);
+
+    const next = addStoredRelations(draftAfterAppend(replaced, plan!), [storedRelation]);
+    expect(next.appends?.["stored-dog"].relationConflicts).toEqual([
+      { importedId: "r1", stored: [storedRelation], useImported: false },
+    ]);
+    expect(next.existing.wolf).toEqual(existingEntity("wolf"));
+    expect(storedRelationChanges(setAllConflictChoices(next, true)).deleted).toEqual([
+      storedRelation,
+    ]);
   });
 });
 

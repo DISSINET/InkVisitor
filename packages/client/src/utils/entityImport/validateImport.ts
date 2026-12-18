@@ -374,13 +374,32 @@ export const validateImport = async (
     existing,
     context.source,
     appendIds,
-    context.storedRelationChanges
+    context.storedRelationChanges,
+    // Import checks the drafts as they are, with no choice left to make
+    context.allowAppend !== false
   );
   errors.push(...relations.errors);
   notes.push(...relations.notes);
 
   if (errors.length) {
     return { errors: byEntity(errors), notes: byEntity(notes), plan: null };
+  }
+
+  for (const { appendedId, relationId, stored } of relations.conflicts) {
+    const append = appends[appendedId];
+    append.relationConflicts = [
+      ...(append.relationConflicts ?? []),
+      { importedId: relationId, stored, useImported: false },
+    ];
+  }
+  // the members of the stored relations a conflict shows
+  const conflictMembers = unique(
+    relations.conflicts.flatMap(({ stored }) => stored.flatMap((relation) => relation.entityIds))
+  ).filter((entityId) => !batch.has(entityId) && !existing.has(entityId));
+  if (conflictMembers.length) {
+    (await context.source.getEntities(conflictMembers)).forEach((entity) =>
+      existing.set(entity.id, entity)
+    );
   }
 
   // A stored Value is never reused: a metaprop or reference that names one
@@ -428,6 +447,7 @@ export const validateImport = async (
         : {
             language: raw.language !== undefined,
             logicalType: isPlainObject(raw.data) && raw.data.logicalType !== undefined,
+            props: raw.props,
           };
       const result = mergeIntoStored(stored, item.entity, same, given);
       merged.set(item.entity.id, result.entity);

@@ -153,6 +153,58 @@ describe("mergeIntoStored", () => {
     expect(skipped.props).toBe(2);
   });
 
+  it("raises one conflict per stored metaprop on the modifiers the input sets differently", () => {
+    const { Certain, Possible } = EntityEnums.Certainty;
+    const storedChild = { ...prop("place", "thagaste"), certainty: Possible };
+    const storedProp = { ...prop("born", "v-354", [storedChild]), certainty: Possible };
+    const stored = concept({ props: [storedProp] });
+    const imported = concept({
+      props: [
+        {
+          ...prop("born", "v-354", [{ ...prop("place", "thagaste"), certainty: Certain }]),
+          certainty: Certain,
+          elvl: EntityEnums.Elvl.Textual,
+        },
+      ],
+    });
+    // the input sets the parent's certainty and elvl, and the child's
+    // certainty and type elvl; the child's type elvl is the stored one
+    const raw = [
+      {
+        type: "born",
+        value: "v-354",
+        certainty: Certain,
+        elvl: EntityEnums.Elvl.Textual,
+        children: [
+          { type: { entityId: "place", elvl: "1" }, value: "thagaste", certainty: Certain },
+        ],
+      },
+    ];
+
+    const { entity, conflicts } = mergeIntoStored(stored, imported, same, { props: raw });
+
+    expect(
+      conflicts.map((conflict) => [conflict.path, conflict.storedValue, conflict.importedValue])
+    ).toEqual([
+      [
+        `props#${storedProp.id}`,
+        { elvl: storedProp.elvl, certainty: Possible },
+        { elvl: EntityEnums.Elvl.Textual, certainty: Certain },
+      ],
+      [`props#${storedChild.id}`, { certainty: Possible }, { certainty: Certain }],
+    ]);
+    // the stored values stay until the user picks the import, which takes all of them
+    expect(entity.props[0].certainty).toBe(Possible);
+    const picked = applyConflictChoice(entity, conflicts[0], true);
+    expect([picked.props[0].elvl, picked.props[0].certainty]).toEqual([
+      EntityEnums.Elvl.Textual,
+      Certain,
+    ]);
+    expect(picked.props[0].children[0].certainty).toBe(Possible);
+
+    expect(mergeIntoStored(stored, imported, same, {}).conflicts).toEqual([]);
+  });
+
   it("keeps a metaprop of the same type with another value as a new one", () => {
     const stored = concept({ props: [prop("born", "v-354")] });
     const { entity, conflicts } = mergeIntoStored(

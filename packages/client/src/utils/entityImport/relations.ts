@@ -189,6 +189,14 @@ interface RelationEntry {
   relation: Relation.IRelation;
 }
 
+/** An imported relation that takes the place of stored ones of an appended entity. */
+export interface FoundRelationConflict {
+  // the appended entity whose append panel shows the conflict
+  appendedId: string;
+  relationId: string;
+  stored: Relation.IRelation[];
+}
+
 interface TreeEdge {
   from: string;
   to: string;
@@ -210,17 +218,22 @@ export const validateRelations = async (
   // input entities appended to stored ones: in the input and in the database
   appendIds: Set<string> = new Set(),
   // the stored relations the drafts unlink or edit, which Import writes first
-  storedChanges: StoredRelationChanges = { deleted: [], updated: [] }
+  storedChanges: StoredRelationChanges = { deleted: [], updated: [] },
+  // whether a relation that takes the place of stored ones of an appended
+  // entity is a conflict for the user to settle; an error when it is not
+  allowConflicts = false
 ): Promise<{
   relations: Relation.IRelation[];
   errors: ImportIssue[];
   notes: ImportIssue[];
   // relations the database already holds, by the input entity they were under
   skipped: ImportRelationItem[];
+  conflicts: FoundRelationConflict[];
 }> => {
   const errors: ImportIssue[] = [];
   const notes: ImportIssue[] = [];
   const skipped: ImportRelationItem[] = [];
+  const conflicts: FoundRelationConflict[] = [];
 
   const batch = new Map(entities.map((item) => [item.entity.id, item]));
   const byIndex = new Map(entities.map((item) => [item.index, item]));
@@ -388,8 +401,20 @@ export const validateRelations = async (
     entries.push({ item, relation: item.relation });
   }
 
-  // 2b. relations of appended entities the database already holds
-  const isStoredAlready = async ({ relation }: RelationEntry) => {
+  // the appended entity whose append panel shows a conflict of the relation:
+  // the entity it is listed under, or else the first appended member
+  const appendedHolder = ({ item, relation }: RelationEntry, candidates: string[]) => {
+    const ownerId = byIndex.get(item.ownerIndex)!.entity.id;
+    return candidates.includes(ownerId)
+      ? ownerId
+      : relation.entityIds.find((entityId) => candidates.includes(entityId))!;
+  };
+
+  // 2b. relations of appended entities the database already holds. An
+  // Identification stored with another certainty is a conflict, as an
+  // Identification holds one certainty.
+  const isStoredAlready = async (entry: RelationEntry) => {
+    const { relation } = entry;
     const rule = ruleOf(relation.type);
     // a directional relation is stored with the entity it starts at
     const entityId = rule.asymmetrical
@@ -398,11 +423,29 @@ export const validateRelations = async (
     if (!entityId || !appendIds.has(entityId)) {
       return false;
     }
-    return (await fetchForward(entityId, relation.type)).some((candidate) =>
+    const match = (await fetchForward(entityId, relation.type)).find((candidate) =>
       rule.cloudType
         ? relation.entityIds.every((member) => candidate.entityIds.includes(member))
         : relationKey(candidate) === relationKey(relation)
     );
+    if (
+      match &&
+      allowConflicts &&
+      relation.type === RelationEnums.Type.Identification &&
+      (match as Relation.IIdentification).certainty !==
+        (relation as Relation.IIdentification).certainty
+    ) {
+      conflicts.push({
+        appendedId: appendedHolder(
+          entry,
+          relation.entityIds.filter((member) => appendIds.has(member))
+        ),
+        relationId: relation.id,
+        stored: [match],
+      });
+      return false;
+    }
+    return !!match;
   };
   const storedAlready = await Promise.all(entries.map(isStoredAlready));
   skipped.push(...entries.filter((_, index) => storedAlready[index]).map((entry) => entry.item));
@@ -419,9 +462,8 @@ export const validateRelations = async (
   }
   const edgesOf = (type: RelationEnums.Type) => treeEdges.get(type) ?? [];
 
-  // first level of Classification / Action-event equivalent: the edges the
-  // existing sources already have, and those plus the input edges
-  const databaseFirstHopGraphs = new Map<RelationEnums.Type, EdgeGraph>();
+  // first level of Classification / Action-event equivalent: the input edges
+  // plus those the existing sources already have
   const firstHopGraphs = new Map<RelationEnums.Type, EdgeGraph>();
   for (const type of SUPERCLASS_FOLLOWED_TYPES) {
     const databaseGraph = new EdgeGraph();
@@ -431,7 +473,6 @@ export const validateRelations = async (
         addForwardEdges(databaseGraph, type, entityId, fetchForward)
       )
     );
-    databaseFirstHopGraphs.set(type, databaseGraph);
 
     const graph = new EdgeGraph();
     edgesOf(type).forEach(({ from, to }) => graph.addEdge(from, to));
@@ -529,40 +570,47 @@ export const validateRelations = async (
 
   // 6. types that allow a single relation per entity; synonyms are exempt, the
   // server merges their groups instead. A stored member of a symmetrical
-  // relation, appended or not, counts the relations it has in the database.
+  // relation, appended or not, counts the relations it has in the database,
+  // and a directional relation counts those its first member starts. The
+  // first imported relation of an appended entity takes the place of its
+  // stored ones, as a conflict.
   const isSingle = (type: RelationEnums.Type) => {
     const rule = ruleOf(type);
     return !rule.multiple && !rule.cloudType;
   };
-  const storedCounts = new Map<string, number>();
+  const countedIdsOf = ({ type, entityIds }: Relation.IRelation) =>
+    ruleOf(type).asymmetrical ? [entityIds[0]] : unique(entityIds);
+  const storedSingles = new Map<string, Relation.IRelation[]>();
   await Promise.all(
     kept
-      .filter(({ relation }) => isSingle(relation.type) && !ruleOf(relation.type).asymmetrical)
+      .filter(({ relation }) => isSingle(relation.type))
       .flatMap(({ relation }) =>
-        relation.entityIds.filter(isStored).map(async (entityId) => {
-          const stored = await fetchForward(entityId, relation.type);
-          storedCounts.set(`${relation.type}:${entityId}`, stored.length);
-        })
+        countedIdsOf(relation)
+          .filter(isStored)
+          .map(async (entityId) => {
+            const stored = await fetchForward(entityId, relation.type);
+            storedSingles.set(`${relation.type}:${entityId}`, stored);
+          })
       )
   );
-  const relationCounts = new Map<string, number>();
+  const importedCounts = new Map<string, number>();
   for (const entry of kept) {
-    const { type, entityIds } = entry.relation;
+    const { type } = entry.relation;
     const rule = ruleOf(type);
     if (!isSingle(type)) {
       continue;
     }
-    const countedIds = rule.asymmetrical ? [entityIds[0]] : unique(entityIds);
-    for (const entityId of countedIds) {
+    const replaced: Relation.IRelation[] = [];
+    const replacedOf: string[] = [];
+    let refused = false;
+    for (const entityId of countedIdsOf(entry.relation)) {
       const key = `${type}:${entityId}`;
-      const previous =
-        relationCounts.get(key) ??
-        (rule.asymmetrical
-          ? databaseFirstHopGraphs.get(type)?.successors(entityId).length
-          : storedCounts.get(key)) ??
-        0;
-      relationCounts.set(key, previous + 1);
-      if (previous + 1 === 2) {
+      const imported = importedCounts.get(key) ?? 0;
+      importedCounts.set(key, imported + 1);
+      const stored = storedSingles.get(key) ?? [];
+      const replaces = allowConflicts && appendIds.has(entityId) && stored.length > 0;
+      if ((replaces ? 0 : stored.length) + imported + 1 === 2) {
+        refused = true;
         errors.push(
           issue(
             entry.item,
@@ -570,7 +618,19 @@ export const validateRelations = async (
             ".entityIds"
           )
         );
+      } else if (replaces && imported === 0) {
+        replaced.push(...stored);
+        replacedOf.push(entityId);
       }
+    }
+    if (!refused && replaced.length) {
+      conflicts.push({
+        appendedId: appendedHolder(entry, replacedOf),
+        relationId: entry.relation.id,
+        stored: replaced.filter(
+          (relation, index) => replaced.findIndex((other) => other.id === relation.id) === index
+        ),
+      });
     }
   }
 
@@ -597,5 +657,13 @@ export const validateRelations = async (
       })
   );
 
-  return { relations: kept.map((entry) => entry.relation), errors, notes, skipped };
+  // a conflict of a relation dropped by a later step goes with it
+  const keptIds = new Set(kept.map((entry) => entry.relation.id));
+  return {
+    relations: kept.map((entry) => entry.relation),
+    errors,
+    notes,
+    skipped,
+    conflicts: conflicts.filter((conflict) => keptIds.has(conflict.relationId)),
+  };
 };

@@ -1,14 +1,31 @@
-import { entityStatusDict, languageDict } from "@inkvisitor/shared/dictionaries";
-import { EntityEnums } from "@inkvisitor/shared/enums";
-import { IEntity } from "@inkvisitor/shared/types";
+import {
+  certaintyDict,
+  elvlDict,
+  entityStatusDict,
+  languageDict,
+  logicDict,
+  moodDict,
+  moodVariantsDict,
+  operatorDict,
+  partitivityDict,
+  virtualityDict,
+} from "@inkvisitor/shared/dictionaries";
+import { EntityEnums, RelationEnums } from "@inkvisitor/shared/enums";
+import { IEntity, Relation } from "@inkvisitor/shared/types";
 import { Button } from "components";
 import { EntitySuggester, EntityTag } from "components/advanced";
 import React from "react";
 import {
+  activeFieldConflicts,
+  activeRelationConflicts,
+  AppendConflict,
+  appendConflictCount,
   AppendPairWarning,
   describeSkips,
+  findProp,
   ImportDraft,
   pairWarnings,
+  propConflictId,
   sameEntityBy,
   STALE_ACTION,
 } from "utils/entityImport";
@@ -24,6 +41,7 @@ import {
   StyledAppendTag,
   StyledAppendText,
   StyledAppendWarning,
+  StyledConflictLines,
   StyledConflictOption,
   StyledConflictSide,
   StyledPairTitle,
@@ -43,6 +61,43 @@ const STORED_RELATIONS_HINT =
 // a Value is always created, never appended
 export const canAppend = (entity: IEntity) => entity.class !== EntityEnums.Class.Value;
 
+// the names of the metaprop modifiers and of their values, as Detail shows them
+const MODIFIER_NAMES: Record<string, string> = {
+  moodvariant: "mood variant",
+  bundleOperator: "bundle operator",
+  bundleStart: "bundle start",
+  bundleEnd: "bundle end",
+};
+const modifierName = (modifier: string) =>
+  modifier
+    .split(".")
+    .map((key) => MODIFIER_NAMES[key] ?? key)
+    .join(" ");
+
+const MODIFIER_DICTS: Record<string, { value: string; label: string }[]> = {
+  elvl: elvlDict,
+  certainty: certaintyDict,
+  logic: logicDict,
+  mood: moodDict,
+  moodvariant: moodVariantsDict,
+  bundleOperator: operatorDict,
+  virtuality: virtualityDict,
+  partitivity: partitivityDict,
+};
+
+const modifierLine = (modifier: string, value: unknown) =>
+  `${modifierName(modifier)}: ${modifierText(modifier, value)}`;
+
+const modifierText = (modifier: string, value: unknown): string => {
+  const dict = MODIFIER_DICTS[modifier.split(".").pop()!];
+  const nameOf = (item: unknown) =>
+    dict?.find((option) => option.value === item)?.label || String(item);
+  if (Array.isArray(value)) {
+    return value.map(nameOf).join(", ");
+  }
+  return typeof value === "boolean" ? (value ? "yes" : "no") : nameOf(value);
+};
+
 interface EntityImportAppendPanel {
   draft: ImportDraft;
   entity: IEntity;
@@ -52,6 +107,7 @@ interface EntityImportAppendPanel {
   searchFailed: boolean;
   onSearchAgain: () => void;
   onConflictChoice: (conflictIndex: number, useImported: boolean) => void;
+  onRelationConflictChoice: (conflictIndex: number, useImported: boolean) => void;
   onAppendTo: (storedId: string) => void;
   // given for a draft appended in the tabs
   onUndoAppend?: () => void;
@@ -72,6 +128,7 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
   searchFailed,
   onSearchAgain,
   onConflictChoice,
+  onRelationConflictChoice,
   onAppendTo,
   onUndoAppend,
   onRebase,
@@ -100,6 +157,39 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
       );
     };
     const pairs = pairWarnings(append.stored, entity, sameEntityBy(entityOf));
+    // a metaprop by its type and value: metaprop "color" = "red"
+    const conflictLabel = (conflict: AppendConflict) => {
+      const propId = propConflictId(conflict.path);
+      const prop = propId && findProp(entity.props, propId);
+      return prop
+        ? `metaprop "${labelOf(prop.type.entityId)}" = "${labelOf(prop.value.entityId)}"`
+        : conflict.label;
+    };
+    // a metaprop's differing modifiers, one per line
+    const shownConflict = (conflict: AppendConflict, useImported: boolean) =>
+      propConflictId(conflict.path) ? (
+        <StyledConflictLines>
+          {Object.entries(
+            (useImported ? conflict.importedValue : conflict.storedValue) as Record<string, unknown>
+          ).map(([modifier, value]) => (
+            <span key={modifier}>{modifierLine(modifier, value)}</span>
+          ))}
+        </StyledConflictLines>
+      ) : (
+        shown(conflict.path, useImported ? conflict.imported : conflict.stored)
+      );
+    const relationConflicts = activeRelationConflicts(draft, entity.id);
+    const conflictCount = appendConflictCount(draft, entity.id);
+    // the members besides this entity, with the certainty of an Identification
+    const describeRelation = (relation: Relation.IRelation) => {
+      const others = relation.entityIds.filter((entityId) => entityId !== entity.id);
+      const certainty = (relation as Relation.IIdentification).certainty;
+      return `${others.map(labelOf).join(", ")}${
+        relation.type === RelationEnums.Type.Identification && certainty
+          ? ` (${certaintyDict.find((option) => option.value === certainty)?.label ?? certainty})`
+          : ""
+      }`;
+    };
     // a language and a status show by their names, as Detail shows them
     const shown = (path: string, value: string) =>
       (path === "language"
@@ -145,14 +235,14 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
             ))}
           </StyledAppendSoftWarning>
         )}
-        {append.conflicts.length > 0 && (
+        {conflictCount > 0 && (
           <>
             <StyledAppendHeading>
-              {`Conflicts (${append.conflicts.length}): pick what to keep`}
+              {`Conflicts (${conflictCount}): pick what to keep`}
             </StyledAppendHeading>
-            {append.conflicts.map((conflict, conflictIndex) => (
+            {activeFieldConflicts(draft, entity.id).map(({ conflict, index: conflictIndex }) => (
               <StyledAppendSection key={conflict.path}>
-                <StyledAppendRowLabel>{conflict.label}</StyledAppendRowLabel>
+                <StyledAppendRowLabel>{conflictLabel(conflict)}</StyledAppendRowLabel>
                 {[false, true].map((useImported) => (
                   <StyledConflictOption
                     key={String(useImported)}
@@ -162,11 +252,37 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
                     onClick={() => onConflictChoice(conflictIndex, useImported)}
                   >
                     <StyledConflictSide>{useImported ? "import" : "stored"}</StyledConflictSide>
-                    {shown(conflict.path, useImported ? conflict.imported : conflict.stored)}
+                    {shownConflict(conflict, useImported)}
                   </StyledConflictOption>
                 ))}
               </StyledAppendSection>
             ))}
+            {relationConflicts.map(({ conflict, index }) => {
+              const imported = draft.relations.find(
+                (relation) => relation.id === conflict.importedId
+              )!;
+              return (
+                <StyledAppendSection key={conflict.importedId}>
+                  <StyledAppendRowLabel>
+                    {Relation.RelationRules[imported.type]?.label ?? imported.type}
+                  </StyledAppendRowLabel>
+                  {[false, true].map((useImported) => (
+                    <StyledConflictOption
+                      key={String(useImported)}
+                      type="button"
+                      $selected={conflict.useImported === useImported}
+                      aria-pressed={conflict.useImported === useImported}
+                      onClick={() => onRelationConflictChoice(index, useImported)}
+                    >
+                      <StyledConflictSide>{useImported ? "import" : "stored"}</StyledConflictSide>
+                      {(useImported ? [imported] : conflict.stored)
+                        .map(describeRelation)
+                        .join("; ")}
+                    </StyledConflictOption>
+                  ))}
+                </StyledAppendSection>
+              );
+            })}
           </>
         )}
         <StyledAppendSection>
