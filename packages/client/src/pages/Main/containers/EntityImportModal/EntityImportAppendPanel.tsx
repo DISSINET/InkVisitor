@@ -21,13 +21,20 @@ import {
   AppendConflict,
   appendConflictCount,
   AppendPairWarning,
+  count,
   describeSkips,
   findProp,
   ImportDraft,
+  ownReplaceCategories,
   pairWarnings,
   PARENT_PATH,
   propConflictId,
+  REPLACE_CATEGORIES,
+  ReplaceCategory,
+  replacedCounts,
+  replacesFor,
   sameEntityBy,
+  skippedImplied,
   STALE_ACTION,
 } from "utils/entityImport";
 import {
@@ -49,6 +56,7 @@ import {
   StyledPairValues,
   StyledPairWarning,
 } from "./EntityImportModalStyles";
+import { EntityImportReplaceModes, REPLACE_NAMES } from "./EntityImportReplaceModes";
 
 const IMPORT_MARKS_HINT =
   "In Detail, a stripe on the left marks what the import adds; a dashed one, a stored relation changed here.";
@@ -109,6 +117,8 @@ interface EntityImportAppendPanel {
   onSearchAgain: () => void;
   onConflictChoice: (conflictIndex: number, useImported: boolean) => void;
   onRelationConflictChoice: (conflictIndex: number, useImported: boolean) => void;
+  // sets a list of this appended entity to replace or append, apart from the batch
+  onReplaceModeChange: (category: ReplaceCategory, replace: boolean) => void;
   onAppendTo: (storedId: string) => void;
   // given for a draft appended in the tabs
   onUndoAppend?: () => void;
@@ -130,6 +140,7 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
   onSearchAgain,
   onConflictChoice,
   onRelationConflictChoice,
+  onReplaceModeChange,
   onAppendTo,
   onUndoAppend,
   onRebase,
@@ -157,7 +168,15 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
         <StyledAppendText key={entityId}>{entityId || "no value"}</StyledAppendText>
       );
     };
-    const pairs = pairWarnings(append.stored, entity, sameEntityBy(entityOf));
+    // a list the entity replaces holds only what the import gives
+    const pairs = pairWarnings(append.stored, entity, sameEntityBy(entityOf)).filter(
+      (warning) => !replacesFor(draft, entity.id, warning.kind === "prop" ? "props" : "references")
+    );
+    const replacedCount = replacedCounts(draft, entity.id);
+    const replaced = REPLACE_CATEGORIES.filter((category) => replacedCount[category] > 0)
+      .map((category) => count(replacedCount[category], ...REPLACE_NAMES[category]))
+      .join(", ");
+    const implied = skippedImplied(draft, entity.id);
     // a metaprop by its type and value: metaprop "color" = "red"
     const conflictLabel = (conflict: AppendConflict) => {
       const propId = propConflictId(conflict.path);
@@ -202,6 +221,32 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
             : undefined) ?? value;
     return (
       <StyledAppendPanel>
+        <StyledAppendSection>
+          <EntityImportReplaceModes
+            label="This entity:"
+            replaces={(category) => replacesFor(draft, entity.id, category)}
+            onChange={onReplaceModeChange}
+            ownCategories={ownReplaceCategories(draft, entity.id)}
+            onFollowBatch={(category) =>
+              onReplaceModeChange(category, replacesFor(draft, undefined, category))
+            }
+          />
+          {replaced && (
+            <StyledAppendText>{`Replace drops from the stored entity: ${replaced}.`}</StyledAppendText>
+          )}
+        </StyledAppendSection>
+        {implied.length > 0 && (
+          <StyledAppendSection>
+            <StyledAppendRowLabel>
+              {"Skipped while a stored relation implies it; replacing the relations writes it:"}
+            </StyledAppendRowLabel>
+            {implied.map((relation) => (
+              <StyledAppendText key={relation.id}>
+                {`${Relation.RelationRules[relation.type]?.label ?? relation.type}: ${describeRelation(relation)}`}
+              </StyledAppendText>
+            ))}
+          </StyledAppendSection>
+        )}
         {onRebase && (
           <StyledAppendStale>
             {STALE_HINT}

@@ -14,6 +14,8 @@ import {
   removedFromProtocols,
   searchCandidates,
   setRelationConflictChoice,
+  replacesFor,
+  setReplaceMode,
   tabEntities,
 } from "utils/entityImport";
 import { getStoredUserRole } from "utils/userStorage";
@@ -28,7 +30,9 @@ import {
   StyledDraftIssues,
   StyledDraftNotes,
   StyledDrafts,
+  StyledReplaceBar,
 } from "./EntityImportModalStyles";
+import { EntityImportReplaceModes } from "./EntityImportReplaceModes";
 
 // Detail decides its narrow layout from the width of this element
 const DRAFT_DETAIL_ELEMENT_ID = "entity-import-draft-detail";
@@ -261,6 +265,18 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
           </StyledDraftIssues>
         )}
 
+        {Object.keys(draft.appends ?? {}).length > 0 && (
+          <StyledReplaceBar>
+            <EntityImportReplaceModes
+              label="Appended entities:"
+              replaces={(category) => replacesFor(draft, undefined, category)}
+              onChange={(category, replace) =>
+                onDraftChange((current) => setReplaceMode(current, category, replace))
+              }
+            />
+          </StyledReplaceBar>
+        )}
+
         <StyledDraftBody $sideWidth={sideWidth}>
           <EntityImportDraftList
             draft={draft}
@@ -319,6 +335,9 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
                 onDraftChange((current) =>
                   setRelationConflictChoice(current, selected.id, conflictIndex, useImported)
                 )
+              }
+              onReplaceModeChange={(category, replace) =>
+                onDraftChange((current) => setReplaceMode(current, category, replace, selected.id))
               }
               onAppendTo={(storedId) => handleAppendTo(selected.id, storedId)}
               onUndoAppend={
