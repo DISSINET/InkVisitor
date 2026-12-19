@@ -141,6 +141,10 @@ const PROP_CONFLICT = /^props#(.+)$/;
 /** The id of the metaprop a conflict is about; undefined for a conflict on another field. */
 export const propConflictId = (path: string): string | undefined => path.match(PROP_CONFLICT)?.[1];
 
+/** A metaprop's values at modifier paths such as "certainty" or "type.elvl", by path. */
+export const modifierValues = (prop: IProp, modifiers: string[]): Record<string, unknown> =>
+  Object.fromEntries(modifiers.map((modifier) => [modifier, getAtPath(prop, modifier)]));
+
 export const findProp = (props: IProp[], propId: string): IProp | undefined => {
   for (const prop of props) {
     const found = prop.id === propId ? prop : findProp(prop.children, propId);
@@ -243,10 +247,12 @@ const mergeProps = (
       (modifier) => !sameJson(getAtPath(match, modifier), getAtPath(prop, modifier))
     );
     if (differing.length) {
-      const valuesOf = (source: IProp) =>
-        Object.fromEntries(differing.map((modifier) => [modifier, getAtPath(source, modifier)]));
       conflicts.push({
-        ...conflictOf(`props#${match.id}`, valuesOf(match), valuesOf(prop)),
+        ...conflictOf(
+          `props#${match.id}`,
+          modifierValues(match, differing),
+          modifierValues(prop, differing)
+        ),
         label: "metaprop",
       });
     }

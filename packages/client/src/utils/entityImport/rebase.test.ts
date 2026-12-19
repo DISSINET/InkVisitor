@@ -310,6 +310,60 @@ describe("rebaseAppend", () => {
     expect(notes).toEqual([]);
   });
 
+  it("keeps a metaprop conflict's choice, with the modifiers stored now as its stored side", () => {
+    const withCertainty = (certainty: string) =>
+      entity({ props: [{ ...prop("p1", "colour", "grey"), certainty } as IProp] });
+    const settled = {
+      path: "props#p1",
+      label: "metaprop",
+      stored: '{"certainty":"1"}',
+      imported: '{"certainty":"3"}',
+      storedValue: { certainty: "1" },
+      importedValue: { certainty: "3" },
+      useImported: false,
+    } as AppendConflict;
+    // the draft holds `certainty` and the database `storedNow`
+    const rebased = (certainty: string, useImported: boolean, storedNow: string) => {
+      const draft = {
+        entities: [withCertainty(certainty)],
+        relations: [],
+        existing: {},
+        appends: {
+          wolf: {
+            stored: withCertainty("1"),
+            conflicts: [{ ...settled, useImported }],
+            skipped: emptySkips(),
+          },
+        },
+        storedRelations: [],
+      } as unknown as ImportDraft;
+      const result = rebaseAppend(draft, "wolf", withCertainty(storedNow), [], labelOf);
+      return {
+        certainty: result.draft.entities[0].props[0].certainty,
+        conflicts: result.draft.appends!.wolf.conflicts,
+        notes: result.notes,
+      };
+    };
+
+    const pickedImport = rebased("3", true, "2");
+    expect(pickedImport.certainty).toBe("3");
+    expect(pickedImport.conflicts).toMatchObject([
+      { storedValue: { certainty: "2" }, importedValue: { certainty: "3" }, useImported: true },
+    ]);
+    expect(pickedImport.notes).toEqual([]);
+
+    const keptStored = rebased("1", false, "2");
+    expect(keptStored.certainty).toBe("2");
+    expect(keptStored.conflicts).toMatchObject([
+      { storedValue: { certainty: "2" }, useImported: false },
+    ]);
+
+    // the database took the imported certainty, so nothing is left to settle
+    expect(rebased("1", false, "3").conflicts).toEqual([]);
+    // a certainty changed in Detail is neither side
+    expect(rebased("4", true, "1")).toMatchObject({ certainty: "4", conflicts: [] });
+  });
+
   it("drops an edit to a stored relation the database removed, and says so", () => {
     const scl = relation("s1", RelationEnums.Type.Superclass, "wolf", "animal");
     const draft = draftOf([{ ...scl, entityIds: ["wolf", "canine"] }], [scl]);

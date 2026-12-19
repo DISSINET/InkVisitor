@@ -2,11 +2,13 @@ import { IEntity, IProp, IReference, Relation } from "@inkvisitor/shared/types";
 import {
   AppendConflict,
   AppendSkips,
+  applyConflictChoice,
   conflictOf,
   findProp,
-  propConflictId,
   labelsDiffer,
+  modifierValues,
   PARENT_PATH,
+  propConflictId,
   SameEntity,
   sameEntityBy,
   sameReference,
@@ -298,7 +300,51 @@ export const rebaseEntity = (
     );
   }
   entity.data = rebaseData(base.data ?? {}, ours.data ?? {}, theirs.data ?? {}, "data", rebase);
-  entity.props = rebaseProps(base.props, ours.props, theirs.props, rebase, labelOf, same);
+
+  // A metaprop conflict whose modifiers the draft holds as one of its sides
+  // keeps its choice, with the modifiers stored now as its stored side, as a
+  // field conflict does. The merge gets the stored side, so the choice is no
+  // edit there; the choice is set again after. Modifiers changed in Detail to
+  // neither side end the conflict.
+  const propConflicts = previous.filter((conflict) => {
+    const propId = propConflictId(conflict.path);
+    const prop = propId && findProp(ours.props, propId);
+    if (!prop) {
+      return false;
+    }
+    const held = modifierValues(prop, Object.keys(conflict.importedValue as object));
+    return sameJson(held, conflict.storedValue) || sameJson(held, conflict.importedValue);
+  });
+  const ownProps = propConflicts.reduce(
+    (own, conflict) => applyConflictChoice(own, conflict, false),
+    ours
+  ).props;
+  entity.props = rebaseProps(base.props, ownProps, theirs.props, rebase, labelOf, same);
+  for (const conflict of propConflicts) {
+    const storedProp = findProp(theirs.props, propConflictId(conflict.path)!);
+    if (!storedProp) {
+      continue;
+    }
+    const imported = conflict.importedValue as Record<string, unknown>;
+    const storedNow = modifierValues(storedProp, Object.keys(imported));
+    // the conflict ends once the database holds the imported modifiers
+    const differing = Object.keys(imported).filter(
+      (modifier) => !sameJson(storedNow[modifier], imported[modifier])
+    );
+    if (!differing.length) {
+      continue;
+    }
+    const pick = (values: Record<string, unknown>) =>
+      Object.fromEntries(differing.map((modifier) => [modifier, values[modifier]]));
+    const kept = {
+      ...conflictOf(conflict.path, pick(storedNow), pick(imported)),
+      label: conflict.label,
+      useImported: conflict.useImported,
+    };
+    rebase.conflicts.push(kept);
+    entity.props = applyConflictChoice(entity, kept, kept.useImported).props;
+  }
+
   entity.references = rebaseById<IReference>(
     base.references,
     ours.references,
@@ -432,15 +478,7 @@ export const rebaseAppend = (
       [entityId]: {
         ...append,
         stored: current,
-        // a metaprop's modifiers keep their conflict while the metaprop is there;
-        // the rebase keeps the value the draft holds
-        conflicts: [
-          ...conflicts,
-          ...append.conflicts.filter((conflict) => {
-            const propId = propConflictId(conflict.path);
-            return propId && findProp(entity.props, propId);
-          }),
-        ],
+        conflicts,
         skipped: {
           ...append.skipped,
           labels: append.skipped.labels + skipped.labels,

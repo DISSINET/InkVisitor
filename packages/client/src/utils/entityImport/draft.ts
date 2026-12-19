@@ -57,13 +57,17 @@ export interface ImportDraft {
   storedRelations?: Relation.IRelation[];
 }
 
-export const draftFromPlan = (plan: ImportPlan): ImportDraft => ({
-  entities: plan.entities,
-  relations: plan.relations,
-  existing: plan.existingEntities,
-  valueCopyIds: plan.valueCopyIds,
-  appends: plan.appends,
-});
+export const draftFromPlan = (plan: ImportPlan): ImportDraft =>
+  withConflictRelations(
+    {
+      entities: plan.entities,
+      relations: plan.relations,
+      existing: plan.existingEntities,
+      valueCopyIds: plan.valueCopyIds,
+      appends: plan.appends,
+    },
+    plan
+  );
 
 /** The stored entities the drafts append to, as they were when merged. */
 export const appendTargetsOf = (draft: ImportDraft): Record<string, IEntity> =>
@@ -239,21 +243,24 @@ export const draftAfterAppend = (previous: ImportDraft, plan: ImportPlan): Impor
     ])
   );
   const next = draftFromPlan(plan);
-  return {
-    ...next,
-    entities: [...next.entities, ...kept],
-    relations: [...relations, ...leftOutRelations],
-    existing: { ...previous.existing, ...next.existing },
-    valueCopyIds: [
-      ...(previous.valueCopyIds ?? []).filter((id) => ids.has(id)),
-      ...plan.valueCopyIds,
-    ],
-    appends: { ...foundAppends, ...Object.fromEntries(keptAppends) },
-    storedSynonyms: previous.storedSynonyms,
-    createdIds: previous.createdIds?.filter((id) => ids.has(id)),
-    leftOutIds: previous.leftOutIds?.filter((id) => ids.has(id)),
-    storedRelations: previous.storedRelations,
-  };
+  return withConflictRelations(
+    {
+      ...next,
+      entities: [...next.entities, ...kept],
+      relations: [...relations, ...leftOutRelations],
+      existing: { ...previous.existing, ...next.existing },
+      valueCopyIds: [
+        ...(previous.valueCopyIds ?? []).filter((id) => ids.has(id)),
+        ...plan.valueCopyIds,
+      ],
+      appends: { ...foundAppends, ...Object.fromEntries(keptAppends) },
+      storedSynonyms: previous.storedSynonyms,
+      createdIds: previous.createdIds?.filter((id) => ids.has(id)),
+      leftOutIds: previous.leftOutIds?.filter((id) => ids.has(id)),
+      storedRelations: previous.storedRelations,
+    },
+    plan
+  );
 };
 
 const isStoredRelation = (draft: ImportDraft, relationId: string) =>
@@ -336,6 +343,19 @@ export const addStoredRelations = (
         }
       : draft
   );
+};
+
+/**
+ * The drafts with the stored relations that the relation conflicts of the
+ * validation name. Import unlinks a stored relation only through the drafts'
+ * stored relations, and those of an appended draft load in the background, so
+ * these join at once: a pick of the import counts before the load ends.
+ */
+const withConflictRelations = (draft: ImportDraft, plan: ImportPlan): ImportDraft => {
+  const stored = Object.values(plan.appends).flatMap((append) =>
+    (append.relationConflicts ?? []).flatMap((conflict) => conflict.stored)
+  );
+  return stored.length ? addStoredRelations(draft, stored) : draft;
 };
 
 /**

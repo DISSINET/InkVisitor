@@ -4,9 +4,11 @@ import {
   addDraftEntity,
   addStoredRelations,
   appendConflictCount,
+  appendTargetsOf,
   appendUndoOf,
   buildDraftDetail,
   draftAfterAppend,
+  draftFromPlan,
   createDraftRelation,
   createDraftWrites,
   deleteDraftRelation,
@@ -1522,13 +1524,75 @@ describe("relation conflicts", () => {
     );
     expect(errors).toEqual([]);
 
-    const next = addStoredRelations(draftAfterAppend(replaced, plan!), [storedRelation]);
+    const appended = draftAfterAppend(replaced, plan!);
+    // a pick of the import unlinks the stored relation before the load
+    expect(storedRelationChanges(setAllConflictChoices(appended, true)).deleted).toEqual([
+      storedRelation,
+    ]);
+
+    const next = addStoredRelations(appended, [storedRelation]);
     expect(next.appends?.["stored-dog"].relationConflicts).toEqual([
       { importedId: "r1", stored: [storedRelation], useImported: false },
     ]);
     expect(next.existing.wolf).toEqual(existingEntity("wolf"));
     expect(storedRelationChanges(setAllConflictChoices(next, true)).deleted).toEqual([
       storedRelation,
+    ]);
+  });
+
+  it("writes a picked Identification of the import before the stored relations load", async () => {
+    const { Identification } = RelationEnums.Type;
+    const person = (id: string) =>
+      ({
+        ...existingEntity(id),
+        class: EntityEnums.Class.Person,
+        detail: "",
+        language: EntityEnums.Language.English,
+        status: EntityEnums.Status.Approved,
+        notes: [],
+        data: {},
+        references: [],
+        props: [],
+        updatedAt: "t1",
+      }) as unknown as IEntity;
+    const stored = [person("dog"), person("hound")];
+    const storedIde = {
+      ...relation("stored-ide", Identification, "dog", "hound"),
+      certainty: EntityEnums.Certainty.Possible,
+    } as Relation.IRelation;
+    const context = {
+      role: UserEnums.Role.Admin,
+      defaultLanguage: EntityEnums.Language.English,
+      source: {
+        getEntities: async (ids: string[]) => stored.filter((entity) => ids.includes(entity.id)),
+        getForwardRelations: async (entityId: string) =>
+          storedIde.entityIds.includes(entityId) ? [storedIde] : [],
+      },
+    };
+    const input = {
+      id: "dog",
+      class: "P",
+      labels: ["dog"],
+      relations: [{ type: "IDE", entityIds: ["dog", "hound"], certainty: "1" }],
+    };
+    const { plan } = await validateImport(JSON.stringify([input]), context);
+
+    // the drafts as Review opens them, with the import picked
+    const draft = setAllConflictChoices(draftFromPlan(plan!), true);
+    const changes = storedRelationChanges(draft);
+    expect(changes.deleted).toEqual([storedIde]);
+    // the load adds the relation once
+    expect(addStoredRelations(draft, [storedIde])).toEqual(draft);
+
+    // Import's check sees the stored one unlinked, so it writes the import's
+    const { plan: written } = await validateImport(JSON.stringify(draftToImportJson(draft)), {
+      ...context,
+      appendTargets: appendTargetsOf(draft),
+      allowAppend: false,
+      storedRelationChanges: changes,
+    });
+    expect(written!.relations).toMatchObject([
+      { type: Identification, entityIds: ["dog", "hound"], certainty: "1" },
     ]);
   });
 });
