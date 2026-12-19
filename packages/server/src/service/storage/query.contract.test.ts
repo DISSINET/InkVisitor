@@ -184,6 +184,12 @@ describe("entity search", () => {
     expect(await search({ label: "blue star" })).toEqual(["c-2"]);
     expect(await search({ label: "star object" })).toEqual(["c-3"]);
     expect(await search({ label: "BLUE" })).toEqual(["c-2"]);
+    // the words have to come in order, each one whole unless a wildcard opens its side
+    expect(await search({ label: "object star" })).toEqual([]);
+    expect(await search({ label: "tar object" })).toEqual([]);
+    expect(await search({ label: "*tar obj*" })).toEqual(["c-3"]);
+    expect(await search({ label: "ETOILE ble*" })).toEqual(["c-1"]);
+    expect(await search({ label: "prague (cit*" })).toEqual(["l-1"]);
   });
 
   it("matches accented and plain spellings both ways", async () => {
