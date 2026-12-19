@@ -17,6 +17,7 @@ import {
 } from "./appendMerge";
 import { ImportDraft } from "./draft";
 import { isPlainObject, quote, sameJson, unique } from "./helpers";
+import { readdedItems, syncReplacedFields, withReplacedFields } from "./replace";
 
 /**
  * Moving an appended draft onto its stored entity as the database holds it
@@ -456,10 +457,14 @@ export const rebaseAppend = (
   labelOf: (entityId: string) => string
 ): { draft: ImportDraft; notes: string[] } => {
   const append = draft.appends?.[entityId];
-  const ours = draft.entities.find((entity) => entity.id === entityId);
-  if (!append || !ours) {
+  const draftEntity = draft.entities.find((entity) => entity.id === entityId);
+  if (!append || !draftEntity) {
     return { draft, notes: [] };
   }
+  // The stored items replace mode took out are no removal of the draft's:
+  // they come back for the rebase, and replace mode then takes out what it
+  // drops of the stored entity now, except those added again in Detail.
+  const ours = withReplacedFields(draftEntity, append);
   const { entity, conflicts, notes, skipped } = rebaseEntity(
     append.stored,
     ours,
@@ -494,9 +499,15 @@ export const rebaseAppend = (
             current.labels,
             ours.labels.filter((label) => !append.stored.labels.includes(label))
           ),
+        replaced: readdedItems(draftEntity, append),
       },
     },
   };
-  const relations = rebaseStoredRelations(rebased, entityId, currentRelations, labelOf);
+  const relations = rebaseStoredRelations(
+    syncReplacedFields(rebased),
+    entityId,
+    currentRelations,
+    labelOf
+  );
   return { draft: relations.draft, notes: [...notes, ...relations.notes] };
 };

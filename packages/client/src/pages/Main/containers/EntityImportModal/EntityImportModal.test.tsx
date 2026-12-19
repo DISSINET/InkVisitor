@@ -455,6 +455,53 @@ describe("EntityImportModal", () => {
     expect(document.body.textContent).toContain('no longer appended to "TEST hound"');
   });
 
+  it("shows what replace mode does before Import writes, with a way back", async () => {
+    const info = vi.spyOn(toast, "info");
+    const stored = { ...storedConcept("stored-dog", "TEST dog"), notes: ["TEST old note"] };
+    entitiesGet.mockImplementation(async (ids: string[]) => ({
+      data: ids.includes(stored.id) ? [stored] : [],
+    }));
+    await pasteAndValidate({
+      id: "stored-dog",
+      class: "C",
+      labels: ["TEST dog"],
+      notes: ["TEST new note"],
+    });
+    // the batch row comes first, above the drafts
+    const notesMode = [...document.querySelectorAll("span")].find(
+      (span) => span.textContent === "notesappendreplace"
+    )!;
+    const replace = [...notesMode.querySelectorAll("button")].find(
+      (button) => button.textContent === "replace"
+    )!;
+    await act(async () => replace.click());
+
+    await clickValidating("Import 1 entity");
+    expect(document.body.textContent).toContain(
+      "On 1 entity, replaces notes: removes 1 note, adds 1."
+    );
+
+    await act(async () => buttonNamed("Back").click());
+    expect(document.body.textContent).not.toContain("replaces notes");
+
+    await clickValidating("Import 1 entity");
+    writeOutcome.current = {
+      status: "created",
+      entityIds: [],
+      appendedIds: ["stored-dog"],
+      relationCount: 0,
+      updatedRelationCount: 0,
+      deletedRelationCount: 0,
+    };
+    try {
+      await clickValidating("Confirm");
+      await act(afterPaint);
+    } finally {
+      writeOutcome.current = undefined;
+    }
+    expect(info).toHaveBeenCalledWith("Imported 0 entities, appended to 1 entity, 0 relations");
+  });
+
   it("shows the stored relations that loaded when another appended entity's failed", async () => {
     const dog = storedConcept("stored-dog", "TEST dog");
     const cat = storedConcept("stored-cat", "TEST cat");

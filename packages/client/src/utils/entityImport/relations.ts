@@ -43,6 +43,15 @@ export const relationKey = ({ type, entityIds }: Pick<Relation.IRelation, "type"
   `${type}:${ruleOf(type).asymmetrical ? entityIds.join(">") : [...entityIds].sort().join("|")}`;
 
 /**
+ * Whether the relation is one of the entity's own: a directional relation is
+ * the own of the entity it starts at, any other of each of its members.
+ */
+export const isOwnRelation = (relation: Relation.IRelation, entityId: string) =>
+  ruleOf(relation.type).asymmetrical
+    ? relation.entityIds[0] === entityId
+    : relation.entityIds.includes(entityId);
+
+/**
  * Reads the "relations" list of every input entity into relation objects,
  * checking only what needs no knowledge of the entities involved.
  */
@@ -197,6 +206,17 @@ export interface FoundRelationConflict {
   stored: Relation.IRelation[];
 }
 
+/**
+ * An imported tree relation of an appended entity that only the entity's own
+ * stored relations of its type imply, which replace mode can unlink.
+ */
+export interface FoundImpliedRelation {
+  appendedId: string;
+  relationId: string;
+  // the stored relations that imply it
+  via: Relation.IRelation[];
+}
+
 interface TreeEdge {
   from: string;
   to: string;
@@ -220,7 +240,9 @@ export const validateRelations = async (
   // the stored relations the drafts unlink or edit, which Import writes first
   storedChanges: StoredRelationChanges = { deleted: [], updated: [] },
   // whether a relation that takes the place of stored ones of an appended
-  // entity is a conflict for the user to settle; an error when it is not
+  // entity is a conflict for the user to settle, an error when it is not; and
+  // whether an edge only stored edges of its appended source imply stays,
+  // see step 5
   allowConflicts = false
 ): Promise<{
   relations: Relation.IRelation[];
@@ -229,11 +251,13 @@ export const validateRelations = async (
   // relations the database already holds, by the input entity they were under
   skipped: ImportRelationItem[];
   conflicts: FoundRelationConflict[];
+  implied: FoundImpliedRelation[];
 }> => {
   const errors: ImportIssue[] = [];
   const notes: ImportIssue[] = [];
   const skipped: ImportRelationItem[] = [];
   const conflicts: FoundRelationConflict[] = [];
+  const implied: FoundImpliedRelation[] = [];
 
   const batch = new Map(entities.map((item) => [item.entity.id, item]));
   const byIndex = new Map(entities.map((item) => [item.index, item]));
@@ -256,13 +280,9 @@ export const validateRelations = async (
   const fetchForward = (entityId: string, type: RelationEnums.Type) => {
     const key = `${type}:${entityId}`;
     if (!forwardRequests.has(key)) {
-      // forward: an asymmetrical relation starts at the entity, any other
-      // relation holds it
+      // forward: the entity's own relations of the type
       const isForward = (relation: Relation.IRelation) =>
-        relation.type === type &&
-        (ruleOf(type).asymmetrical
-          ? relation.entityIds[0] === entityId
-          : relation.entityIds.includes(entityId));
+        relation.type === type && isOwnRelation(relation, entityId);
       forwardRequests.set(
         key,
         source.getForwardRelations(entityId, type).then((stored) => {
@@ -536,33 +556,68 @@ export const validateRelations = async (
   }
 
   // 5. keep the first level only: an edge is dropped when its target is
-  // reachable through another edge of the same source
+  // reachable through another edge of the same source. An edge of an appended
+  // entity that only its stored edges imply, none of which the input gives,
+  // stays as implied: the drafts skip it while one of those stays.
   const dropped = new Set<RelationEntry>();
-  const dropImplied = (edge: TreeEdge, firstHop: EdgeGraph, tree: EdgeGraph) => {
-    for (const via of firstHop.successors(edge.from)) {
-      if (via !== edge.to && tree.findPath(via, edge.to)) {
-        dropped.add(edge.entry);
-        notes.push(
-          issue(
-            edge.entry.item,
-            `${describe(edge.entry.relation)}: ignored, already implied via ${labelOf(via)}`
-          )
-        );
-        return;
-      }
+  const isGiven = (type: RelationEnums.Type, from: string, to: string) => {
+    const key = relationKey({ type, entityIds: [from, to] });
+    return (
+      edgesOf(type).some(({ entry }) => relationKey(entry.item.relation) === key) ||
+      skipped.some(({ relation }) => relationKey(relation) === key)
+    );
+  };
+  const dropImplied = async (edge: TreeEdge, firstHop: EdgeGraph, tree: EdgeGraph) => {
+    const type = edge.entry.relation.type;
+    const vias = firstHop
+      .successors(edge.from)
+      .filter((via) => via !== edge.to && tree.findPath(via, edge.to));
+    if (!vias.length) {
+      return;
     }
+    const via =
+      allowConflicts &&
+      appendIds.has(edge.from) &&
+      !vias.some((target) => isGiven(type, edge.from, target))
+        ? (await fetchForward(edge.from, type)).filter((relation) =>
+            vias.includes(relation.entityIds[1])
+          )
+        : [];
+    if (via.length) {
+      implied.push({ appendedId: edge.from, relationId: edge.entry.relation.id, via });
+      notes.push(
+        issue(
+          edge.entry.item,
+          `${describe(edge.entry.relation)}: implied via ${vias.map(labelOf).join(", ")} by a stored relation; Import skips it while that relation stays`
+        )
+      );
+      return;
+    }
+    dropped.add(edge.entry);
+    notes.push(
+      issue(
+        edge.entry.item,
+        `${describe(edge.entry.relation)}: ignored, already implied via ${labelOf(vias[0])}`
+      )
+    );
   };
   for (const type of CHAIN_TYPES) {
     if (!typesWithLoops.has(type)) {
       const graph = chainGraphs.get(type)!;
-      edgesOf(type).forEach((edge) => dropImplied(edge, graph, graph));
+      for (const edge of edgesOf(type)) {
+        await dropImplied(edge, graph, graph);
+      }
     }
   }
   if (!typesWithLoops.has(RelationEnums.Type.Superclass)) {
     for (const type of SUPERCLASS_FOLLOWED_TYPES) {
-      edgesOf(type).forEach((edge) =>
-        dropImplied(edge, firstHopGraphs.get(type)!, chainGraphs.get(RelationEnums.Type.Superclass)!)
-      );
+      for (const edge of edgesOf(type)) {
+        await dropImplied(
+          edge,
+          firstHopGraphs.get(type)!,
+          chainGraphs.get(RelationEnums.Type.Superclass)!
+        );
+      }
     }
   }
 
@@ -665,5 +720,6 @@ export const validateRelations = async (
     notes,
     skipped,
     conflicts: conflicts.filter((conflict) => keptIds.has(conflict.relationId)),
+    implied,
   };
 };

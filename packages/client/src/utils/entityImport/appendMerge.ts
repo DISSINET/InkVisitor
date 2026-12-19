@@ -47,6 +47,12 @@ export interface RelationConflict {
   useImported: boolean;
 }
 
+/** The lists of an appended entity replace mode takes stored items out of. */
+export const FIELD_CATEGORIES = ["props", "references", "labels", "notes"] as const;
+
+/** Stored items of an appended entity: metaprops and references by id, labels and notes by text. */
+export type StoredItems = Record<(typeof FIELD_CATEGORIES)[number], string[]>;
+
 /** An input entity whose id is taken: it is appended to the stored entity. */
 export interface AppendInfo {
   // the entity as the database held it when the import was validated
@@ -57,6 +63,15 @@ export interface AppendInfo {
   // no label of the input matches a stored one: its id may point at another
   // entity than the one the input means
   labelMismatch?: boolean;
+  // the input's own lists, as merged, for replace mode to compare the stored ones with
+  input?: Pick<IEntity, (typeof FIELD_CATEGORIES)[number]>;
+  // the stored relations the input gives again, by relationKey
+  heldRelationKeys?: string[];
+  // tree relations of the import that stored relations of the entity imply;
+  // the drafts skip one while any of those stays
+  impliedRelations?: { relationId: string; via: Relation.IRelation[] }[];
+  // the stored items replace mode took out of the draft
+  replaced?: Partial<StoredItems>;
 }
 
 // case, accents and spacing don't tell two labels apart here
@@ -145,6 +160,10 @@ export const propConflictId = (path: string): string | undefined => path.match(P
 export const modifierValues = (prop: IProp, modifiers: string[]): Record<string, unknown> =>
   Object.fromEntries(modifiers.map((modifier) => [modifier, getAtPath(prop, modifier)]));
 
+/** Every metaprop of the list, its children after it. */
+export const allProps = (props: IProp[]): IProp[] =>
+  props.flatMap((prop) => [prop, ...allProps(prop.children)]);
+
 export const findProp = (props: IProp[], propId: string): IProp | undefined => {
   for (const prop of props) {
     const found = prop.id === propId ? prop : findProp(prop.children, propId);
@@ -214,7 +233,7 @@ export const sameText = (stored: string, imported: string) => stored.trim() === 
 export const sameReference = (stored: IReference, imported: IReference, same: SameEntity) =>
   same(stored.resource, imported.resource) && same(stored.value, imported.value);
 
-const sameProp = (stored: IProp, imported: IProp, same: SameEntity) =>
+export const sameProp = (stored: IProp, imported: IProp, same: SameEntity) =>
   same(stored.type.entityId, imported.type.entityId) &&
   same(stored.value.entityId, imported.value.entityId);
 

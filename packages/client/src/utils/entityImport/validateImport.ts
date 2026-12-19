@@ -1,4 +1,4 @@
-import { EntityEnums, UserEnums } from "@inkvisitor/shared/enums";
+import { EntityEnums, RelationEnums, UserEnums } from "@inkvisitor/shared/enums";
 import { IEntity, IProp, ITerritory } from "@inkvisitor/shared/types";
 import { v4 as uuidv4 } from "uuid";
 import {
@@ -28,7 +28,7 @@ import {
   validateBatchIds,
   validateEntityRefs,
 } from "./references";
-import { normalizeRelationItems, validateRelations } from "./relations";
+import { isOwnRelation, normalizeRelationItems, relationKey, validateRelations } from "./relations";
 import { validateTerritories } from "./territories";
 import {
   ImportDataSource,
@@ -431,6 +431,10 @@ export const validateImport = async (
       { importedId: relationId, stored, useImported: false },
     ];
   }
+  for (const { appendedId, relationId, via } of relations.implied) {
+    const append = appends[appendedId];
+    append.impliedRelations = [...(append.impliedRelations ?? []), { relationId, via }];
+  }
   // the members of the stored relations a conflict shows
   const conflictMembers = unique(
     relations.conflicts.flatMap(({ stored }) => stored.flatMap((relation) => relation.entityIds))
@@ -492,6 +496,8 @@ export const validateImport = async (
       merged.set(item.entity.id, result.entity);
       appends[item.entity.id].conflicts = result.conflicts;
       appends[item.entity.id].skipped = result.skipped;
+      const { labels, notes, props, references } = item.entity;
+      appends[item.entity.id].input = { labels, notes, props, references };
       // the drafts' own append was picked by the user, the input's id was not
       appends[item.entity.id].labelMismatch =
         !context.fromDrafts && labelsDiffer(stored.labels, item.entity.labels);
@@ -507,6 +513,18 @@ export const validateImport = async (
       : item.relation.entityIds.find((entityId) => appends[entityId]);
     if (appendedId) {
       appends[appendedId].skipped.relations++;
+    }
+    // each appended entity the relation is its own of keeps it in replace mode
+    if (item.relation.type !== RelationEnums.Type.Synonym) {
+      item.relation.entityIds
+        .filter((entityId) => appends[entityId] && isOwnRelation(item.relation, entityId))
+        .forEach((entityId) => {
+          const append = appends[entityId];
+          append.heldRelationKeys = [
+            ...(append.heldRelationKeys ?? []),
+            relationKey(item.relation),
+          ];
+        });
     }
   });
 
