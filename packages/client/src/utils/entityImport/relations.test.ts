@@ -341,6 +341,132 @@ describe("validateRelations", () => {
     ]);
   });
 
+  it("makes the relation of an appended entity a conflict with its stored single relation", async () => {
+    const { PropertyReciprocal, ActionEventEquivalent: AEE } = RelationEnums.Type;
+    const storedPrr = dbRelation(PropertyReciprocal, "dog", "wolf");
+    const storedAee = dbRelation(AEE, "hit", "blow");
+    const db = database(
+      [
+        existingEntity("dog"),
+        existingEntity("wolf"),
+        existingEntity("hit", EntityEnums.Class.Action),
+        existingEntity("blow"),
+      ],
+      [storedPrr, storedAee]
+    );
+    const entities = normalize([
+      concept("dog", [relation(PropertyReciprocal, "dog", "cat")]),
+      concept("cat"),
+      { id: "hit", class: "A", labels: ["hit"], relations: [relation(AEE, "hit", "punch")] },
+      concept("punch"),
+    ]);
+    const { items } = normalizeRelationItems(entities);
+    const validate = (allowConflicts: boolean) =>
+      validateRelations(
+        items,
+        entities,
+        db.existing,
+        db.source,
+        new Set(["dog", "hit"]),
+        undefined,
+        allowConflicts
+      );
+
+    const { errors, relations, conflicts } = await validate(true);
+    expect(errors).toEqual([]);
+    expect(relations.map((created) => created.entityIds)).toEqual([
+      ["dog", "cat"],
+      ["hit", "punch"],
+    ]);
+    expect(conflicts).toEqual([
+      { appendedId: "dog", relationId: relations[0].id, stored: [storedPrr] },
+      { appendedId: "hit", relationId: relations[1].id, stored: [storedAee] },
+    ]);
+
+    // Import checks the drafts with no choice left to make
+    const refused = await validate(false);
+    expect(refused.conflicts).toEqual([]);
+    expect(refused.errors.map((error) => error.message)).toEqual([
+      '"dog" can have only one Property Reciprocal relation',
+      '"hit" can have only one Action/Event Equivalent relation',
+    ]);
+  });
+
+  it("refuses a single relation whose other member keeps a stored one, or a second imported one", async () => {
+    const { PropertyReciprocal } = RelationEnums.Type;
+    const db = database(
+      [existingEntity("dog"), existingEntity("wolf"), existingEntity("fox")],
+      [dbRelation(PropertyReciprocal, "dog", "wolf"), dbRelation(PropertyReciprocal, "fox", "hare")]
+    );
+    const entities = normalize([
+      // fox is in the database and not appended, so its stored relation stays
+      concept("dog", [relation(PropertyReciprocal, "dog", "fox")]),
+      concept("cat", [
+        relation(PropertyReciprocal, "cat", "lion"),
+        relation(PropertyReciprocal, "cat", "tiger"),
+      ]),
+      concept("lion"),
+      concept("tiger"),
+    ]);
+    const { items } = normalizeRelationItems(entities);
+    const { errors, conflicts } = await validateRelations(
+      items,
+      entities,
+      db.existing,
+      db.source,
+      new Set(["dog"]),
+      undefined,
+      true
+    );
+
+    expect(conflicts).toEqual([]);
+    expect(errors.map((error) => [error.entityIndex, error.message])).toEqual([
+      [1, '"fox" can have only one Property Reciprocal relation'],
+      [2, '"cat" can have only one Property Reciprocal relation'],
+    ]);
+  });
+
+  it("makes an Identification stored with another certainty a conflict", async () => {
+    const { Identification } = RelationEnums.Type;
+    const stored = {
+      ...dbRelation(Identification, "dog", "hound"),
+      certainty: EntityEnums.Certainty.Possible,
+    } as Relation.IRelation;
+    const { Person } = EntityEnums.Class;
+    const db = database([existingEntity("dog", Person), existingEntity("hound", Person)], [stored]);
+    const validate = (certainty: EntityEnums.Certainty) => {
+      const entities = normalize([
+        {
+          id: "dog",
+          class: "P",
+          labels: ["dog"],
+          relations: [{ ...relation(Identification, "dog", "hound"), certainty }],
+        },
+      ]);
+      const { items } = normalizeRelationItems(entities);
+      return validateRelations(
+        items,
+        entities,
+        db.existing,
+        db.source,
+        new Set(["dog"]),
+        undefined,
+        true
+      );
+    };
+
+    const differs = await validate(EntityEnums.Certainty.Certain);
+    expect(differs.skipped).toEqual([]);
+    expect(differs.conflicts).toEqual([
+      { appendedId: "dog", relationId: differs.relations[0].id, stored: [stored] },
+    ]);
+
+    const same = await validate(EntityEnums.Certainty.Possible);
+    expect(same.relations).toEqual([]);
+    expect(same.conflicts).toEqual([]);
+    expect(same.skipped).toHaveLength(1);
+  });
+
   it("leaves out of the count a stored relation the drafts unlink", async () => {
     const { PropertyReciprocal } = RelationEnums.Type;
     const unlinked = dbRelation(PropertyReciprocal, "dog", "wolf");

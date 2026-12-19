@@ -1,7 +1,7 @@
 import { EntityEnums } from "@inkvisitor/shared/enums";
-import { IEntity, IProp, IReference } from "@inkvisitor/shared/types";
+import { IEntity, IProp, IReference, Relation } from "@inkvisitor/shared/types";
 import { isDuplicateLabel } from "utils/entityLabels";
-import { count, isPlainObject, sameJson, setAtPath } from "./helpers";
+import { count, getAtPath, isPlainObject, parentTerritoryId, sameJson, setAtPath } from "./helpers";
 
 /**
  * A field that holds one value, set differently in the database and in the
@@ -34,11 +34,25 @@ export interface AppendSkips {
   values: number;
 }
 
+/**
+ * A relation of the import that takes the place of stored ones: a type that
+ * allows one relation per entity, or an Identification with another
+ * certainty. Import sends the imported relation and unlinks the stored ones
+ * only when the user picks the import; until then the stored ones stay and
+ * the imported one is not sent. Both stay in the drafts' relations.
+ */
+export interface RelationConflict {
+  importedId: string;
+  stored: Relation.IRelation[];
+  useImported: boolean;
+}
+
 /** An input entity whose id is taken: it is appended to the stored entity. */
 export interface AppendInfo {
   // the entity as the database held it when the import was validated
   stored: IEntity;
   conflicts: AppendConflict[];
+  relationConflicts?: RelationConflict[];
   skipped: AppendSkips;
   // no label of the input matches a stored one: its id may point at another
   // entity than the one the input means
@@ -70,8 +84,8 @@ export const emptySkips = (): AppendSkips => ({
   values: 0,
 });
 
-// Detail lets the user edit these; a territory keeps its place in the tree
-// and a resource its document. The status always stays as stored.
+// Detail lets the user edit these; a resource keeps its document. The status
+// always stays as stored.
 const SCALAR_FIELDS = ["detail", "language", "legacyId"] as const;
 
 /**
@@ -82,14 +96,83 @@ const SCALAR_FIELDS = ["detail", "language", "legacyId"] as const;
 export interface GivenFields {
   language?: boolean;
   logicalType?: boolean;
+  // the input's metaprops as written, which tell the modifiers they set
+  props?: unknown;
 }
+
+// The modifiers of a metaprop and of its type and value. A metaprop that
+// matches a stored one compares only those the input sets, as the rest hold
+// defaults.
+const PROP_MODIFIERS = [
+  "elvl",
+  "certainty",
+  "logic",
+  "mood",
+  "moodvariant",
+  "bundleOperator",
+  "bundleStart",
+  "bundleEnd",
+];
+const SPEC_MODIFIERS = ["elvl", "logic", "virtuality", "partitivity"];
+
+/** The modifier paths an input metaprop sets, such as "certainty" or "type.elvl". */
+const givenModifiers = (raw: unknown): string[] => {
+  if (!isPlainObject(raw)) {
+    return [];
+  }
+  const specPaths = (side: "type" | "value") => {
+    const spec = raw[side];
+    return isPlainObject(spec)
+      ? SPEC_MODIFIERS.filter((key) => spec[key] !== undefined).map((key) => `${side}.${key}`)
+      : [];
+  };
+  return [
+    ...PROP_MODIFIERS.filter((key) => raw[key] !== undefined),
+    ...specPaths("type"),
+    ...specPaths("value"),
+  ];
+};
+
+// A conflict on the modifiers of a stored metaprop names it by id, as Detail
+// may move or delete metaprops: "props#<id>". Its two values hold the
+// modifiers that differ, by path: { certainty: "1", "type.elvl": "2" }.
+const PROP_CONFLICT = /^props#(.+)$/;
+
+/** The id of the metaprop a conflict is about; undefined for a conflict on another field. */
+export const propConflictId = (path: string): string | undefined => path.match(PROP_CONFLICT)?.[1];
+
+/** A metaprop's values at modifier paths such as "certainty" or "type.elvl", by path. */
+export const modifierValues = (prop: IProp, modifiers: string[]): Record<string, unknown> =>
+  Object.fromEntries(modifiers.map((modifier) => [modifier, getAtPath(prop, modifier)]));
+
+export const findProp = (props: IProp[], propId: string): IProp | undefined => {
+  for (const prop of props) {
+    const found = prop.id === propId ? prop : findProp(prop.children, propId);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+const updateProp = (props: IProp[], propId: string, update: (prop: IProp) => IProp): IProp[] =>
+  props.map((prop) =>
+    prop.id === propId
+      ? update(prop)
+      : { ...prop, children: updateProp(prop.children, propId, update) }
+  );
+// mergeIntoStored and appendChanges compare a territory's parent by its id alone
 export const SKIPPED_DATA_KEYS = ["parent", "validations", "documentId"];
+
+/** The conflict on a territory's parent holds the two parent ids. */
+export const PARENT_PATH = "data.parent.territoryId";
 
 const FIELD_LABELS: Record<string, string> = {
   "labels[0]": "main label",
   language: "label language",
   status: "status",
   legacyId: "legacy id",
+  [PARENT_PATH]: "parent territory",
   "data.pos": "part of speech",
   "data.logicalType": "logical type",
   "data.url": "URL",
@@ -145,22 +228,46 @@ const mergeProps = (
   stored: IProp[],
   imported: IProp[],
   same: SameEntity,
-  skips: AppendSkips
+  skips: AppendSkips,
+  conflicts: AppendConflict[],
+  // the input's metaprops as written, in the order of `imported`
+  raw: unknown
 ): IProp[] => {
   const merged = [...stored];
-  for (const prop of imported) {
+  imported.forEach((prop, propIndex) => {
     const matchIndex = merged.findIndex((candidate) => sameProp(candidate, prop, same));
     if (matchIndex === -1) {
       merged.push(prop);
-      continue;
+      return;
     }
     skips.props++;
     const match = merged[matchIndex];
+    const rawProp = Array.isArray(raw) ? raw[propIndex] : undefined;
+    const differing = givenModifiers(rawProp).filter(
+      (modifier) => !sameJson(getAtPath(match, modifier), getAtPath(prop, modifier))
+    );
+    if (differing.length) {
+      conflicts.push({
+        ...conflictOf(
+          `props#${match.id}`,
+          modifierValues(match, differing),
+          modifierValues(prop, differing)
+        ),
+        label: "metaprop",
+      });
+    }
     merged[matchIndex] = {
       ...match,
-      children: mergeProps(match.children, prop.children, same, skips),
+      children: mergeProps(
+        match.children,
+        prop.children,
+        same,
+        skips,
+        conflicts,
+        isPlainObject(rawProp) ? rawProp.children : undefined
+      ),
     };
-  }
+  });
   return merged;
 };
 
@@ -415,7 +522,18 @@ export const mergeIntoStored = (
     delete data.logicalType;
   }
   entity.data = mergeData(stored.data ?? {}, data, "data", skipped, conflicts);
-  entity.props = mergeProps(stored.props, imported.props, same, skipped);
+  // the order among the children is not compared: it changes whenever the
+  // tree is reordered, and a territory that moves goes after its new siblings
+  const storedParentId = parentTerritoryId(stored);
+  const importedParentId = parentTerritoryId(imported);
+  if (storedParentId && importedParentId) {
+    if (storedParentId === importedParentId) {
+      skipped.fields++;
+    } else {
+      conflicts.push(conflictOf(PARENT_PATH, storedParentId, importedParentId));
+    }
+  }
+  entity.props = mergeProps(stored.props, imported.props, same, skipped, conflicts, given.props);
   entity.references = mergeReferences(stored.references, imported.references, same, skipped);
 
   return { entity, conflicts, skipped };
@@ -431,6 +549,23 @@ export const applyConflictChoice = (
   useImported: boolean
 ): IEntity => {
   const value = useImported ? conflict.imported : conflict.stored;
+  const propId = propConflictId(conflict.path);
+  if (propId) {
+    const chosen = (useImported ? conflict.importedValue : conflict.storedValue) as Record<
+      string,
+      unknown
+    >;
+    return {
+      ...entity,
+      props: updateProp(entity.props, propId, (prop) => {
+        const out = structuredClone(prop);
+        Object.entries(chosen).forEach(([modifier, value]) =>
+          setAtPath(out, modifier, structuredClone(value))
+        );
+        return out;
+      }),
+    };
+  }
   if (conflict.path === "labels[0]") {
     const other = useImported ? conflict.stored : conflict.imported;
     const rest = entity.labels.filter((label) => label !== value && label !== other);
@@ -520,6 +655,14 @@ export const appendChanges = (stored: IEntity, entity: IEntity): Partial<IEntity
     if (!sameJson(storedValue, value)) {
       (changes as Record<string, unknown>)[field] = value;
     }
+  }
+  // the server puts a territory with a new parent after its new siblings
+  const parentId = parentTerritoryId(entity);
+  if (parentId && parentId !== parentTerritoryId(stored)) {
+    changes.data = {
+      ...changes.data,
+      parent: { territoryId: parentId, order: EntityEnums.Order.Last },
+    };
   }
   return changes;
 };

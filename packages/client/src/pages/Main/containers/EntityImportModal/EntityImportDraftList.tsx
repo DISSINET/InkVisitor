@@ -16,7 +16,7 @@ import {
   IcoWarning,
   IcoWarningOutline,
 } from "Theme/icons";
-import { ImportDraft } from "utils/entityImport";
+import { appendConflictCount, ImportDraft } from "utils/entityImport";
 import { getEntityLabel } from "utils/utils";
 import { className } from "utils/entityImport/helpers";
 import { ButtonSize } from "types";
@@ -153,7 +153,7 @@ export const EntityImportDraftList: React.FC<EntityImportDraftList> = ({
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [folded, setFolded] = useState(() => new Set([EntityEnums.Class.Value]));
 
-  const conflictsOf = (entity: IEntity) => draft.appends?.[entity.id]?.conflicts.length ?? 0;
+  const conflictsOf = (entity: IEntity) => appendConflictCount(draft, entity.id);
   // the drafts that still need a decision: a conflict or an error
   const attentionIds = useMemo(
     () =>
@@ -384,7 +384,7 @@ export const EntityImportDraftList: React.FC<EntityImportDraftList> = ({
               {!isFolded &&
                 members.map((entity) => {
                   const append = draft.appends?.[entity.id];
-                  const rowConflicts = append?.conflicts.length ?? 0;
+                  const rowConflicts = append ? appendConflictCount(draft, entity.id) : 0;
                   const isSelected = entity.id === selectedId;
                   const reason = leftOut.get(entity.id);
                   return (

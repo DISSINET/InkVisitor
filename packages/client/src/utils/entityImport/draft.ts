@@ -9,7 +9,13 @@ import {
 } from "@inkvisitor/shared/types";
 import { EntityWrites, ImportMarks, LOCAL_WRITE_RESPONSE } from "hooks/useEntityEditing";
 import { v4 as uuidv4 } from "uuid";
-import { AppendInfo, applyConflictChoice } from "./appendMerge";
+import {
+  AppendInfo,
+  applyConflictChoice,
+  findProp,
+  PARENT_PATH,
+  propConflictId,
+} from "./appendMerge";
 import { buildEntityJson } from "./entityJson";
 import { count, getAtPath, isPlainObject, sameJson, setAtPath, unique } from "./helpers";
 import { normalizeEntities } from "./normalizeEntities";
@@ -51,13 +57,17 @@ export interface ImportDraft {
   storedRelations?: Relation.IRelation[];
 }
 
-export const draftFromPlan = (plan: ImportPlan): ImportDraft => ({
-  entities: plan.entities,
-  relations: plan.relations,
-  existing: plan.existingEntities,
-  valueCopyIds: plan.valueCopyIds,
-  appends: plan.appends,
-});
+export const draftFromPlan = (plan: ImportPlan): ImportDraft =>
+  withConflictRelations(
+    {
+      entities: plan.entities,
+      relations: plan.relations,
+      existing: plan.existingEntities,
+      valueCopyIds: plan.valueCopyIds,
+      appends: plan.appends,
+    },
+    plan
+  );
 
 /** The stored entities the drafts append to, as they were when merged. */
 export const appendTargetsOf = (draft: ImportDraft): Record<string, IEntity> =>
@@ -67,7 +77,8 @@ export const appendTargetsOf = (draft: ImportDraft): Record<string, IEntity> =>
 
 /**
  * The drafts with one entity id replaced by another wherever it appears: as an
- * entity's own id, in metaprops, references, territory data and relations.
+ * entity's own id, in metaprops, references, territory data, relations and
+ * the parent conflicts of appended territories.
  */
 export const replaceEntityId = (draft: ImportDraft, fromId: string, toId: string): ImportDraft => {
   const swap = (id: string) => (id === fromId ? toId : id);
@@ -117,6 +128,26 @@ export const replaceEntityId = (draft: ImportDraft, fromId: string, toId: string
     })),
     createdIds: draft.createdIds?.map(swap),
     leftOutIds: draft.leftOutIds?.map(swap),
+    // a parent conflict ends when its imported parent becomes the stored one
+    appends:
+      draft.appends &&
+      Object.fromEntries(
+        Object.entries(draft.appends).map(([id, append]) => [
+          id,
+          {
+            ...append,
+            conflicts: append.conflicts.flatMap((conflict) => {
+              if (conflict.path !== PARENT_PATH) {
+                return [conflict];
+              }
+              const imported = swap(conflict.imported);
+              return imported === conflict.stored
+                ? []
+                : [{ ...conflict, imported, importedValue: imported }];
+            }),
+          },
+        ])
+      ),
   };
 };
 
@@ -178,30 +209,114 @@ export const draftAfterAppend = (previous: ImportDraft, plan: ImportPlan): Impor
         )
     )
     .map((relation) => ({ ...relation, id: sentIds.get(relationKey(relation)) ?? relation.id }));
+  const finalIds = new Map(
+    plan.relations.map((relation) => [
+      relation.id,
+      sentIds.get(relationKey(relation)) ?? relation.id,
+    ])
+  );
+  // the relation conflicts the validation found, under the ids the relations keep
+  const foundConflicts = (entityId: string) =>
+    (plan.appends[entityId]?.relationConflicts ?? []).map((conflict) => ({
+      ...conflict,
+      importedId: finalIds.get(conflict.importedId) ?? conflict.importedId,
+    }));
 
-  const keptAppends = Object.entries(previous.appends ?? {}).filter(
-    ([id]) => id in plan.appends || leftOut.has(id)
+  // the drafts appended before keep their settled conflicts and gain those
+  // the validation found new, such as a relation stored meanwhile
+  const keptAppends = Object.entries(previous.appends ?? {})
+    .filter(([id]) => id in plan.appends || leftOut.has(id))
+    .map(([id, append]): [string, AppendInfo] => {
+      const known = new Set(append.relationConflicts?.map((conflict) => conflict.importedId));
+      const found = foundConflicts(id).filter((conflict) => !known.has(conflict.importedId));
+      return [
+        id,
+        found.length
+          ? { ...append, relationConflicts: [...(append.relationConflicts ?? []), ...found] }
+          : append,
+      ];
+    });
+  const foundAppends = Object.fromEntries(
+    Object.entries(plan.appends).map(([id, append]): [string, AppendInfo] => [
+      id,
+      append.relationConflicts ? { ...append, relationConflicts: foundConflicts(id) } : append,
+    ])
   );
   const next = draftFromPlan(plan);
-  return {
-    ...next,
-    entities: [...next.entities, ...kept],
-    relations: [...relations, ...leftOutRelations],
-    existing: { ...previous.existing, ...next.existing },
-    valueCopyIds: [
-      ...(previous.valueCopyIds ?? []).filter((id) => ids.has(id)),
-      ...plan.valueCopyIds,
-    ],
-    appends: { ...plan.appends, ...Object.fromEntries(keptAppends) },
-    storedSynonyms: previous.storedSynonyms,
-    createdIds: previous.createdIds?.filter((id) => ids.has(id)),
-    leftOutIds: previous.leftOutIds?.filter((id) => ids.has(id)),
-    storedRelations: previous.storedRelations,
-  };
+  return withConflictRelations(
+    {
+      ...next,
+      entities: [...next.entities, ...kept],
+      relations: [...relations, ...leftOutRelations],
+      existing: { ...previous.existing, ...next.existing },
+      valueCopyIds: [
+        ...(previous.valueCopyIds ?? []).filter((id) => ids.has(id)),
+        ...plan.valueCopyIds,
+      ],
+      appends: { ...foundAppends, ...Object.fromEntries(keptAppends) },
+      storedSynonyms: previous.storedSynonyms,
+      createdIds: previous.createdIds?.filter((id) => ids.has(id)),
+      leftOutIds: previous.leftOutIds?.filter((id) => ids.has(id)),
+      storedRelations: previous.storedRelations,
+    },
+    plan
+  );
 };
 
 const isStoredRelation = (draft: ImportDraft, relationId: string) =>
   !!draft.storedRelations?.some((relation) => relation.id === relationId);
+
+/**
+ * The relation conflicts of an appended draft whose imported relation the
+ * drafts still hold. Unlinking it in Detail ends the conflict, so the stored
+ * relations stay.
+ */
+export const activeRelationConflicts = (draft: ImportDraft, entityId: string) => {
+  const relationIds = new Set(draft.relations.map((relation) => relation.id));
+  return (draft.appends?.[entityId]?.relationConflicts ?? []).flatMap((conflict, index) =>
+    relationIds.has(conflict.importedId) ? [{ conflict, index }] : []
+  );
+};
+
+/**
+ * The field conflicts of an appended draft, without those on a metaprop
+ * deleted in Detail.
+ */
+export const activeFieldConflicts = (draft: ImportDraft, entityId: string) => {
+  const entity = draft.entities.find((candidate) => candidate.id === entityId);
+  return (draft.appends?.[entityId]?.conflicts ?? []).flatMap((conflict, index) => {
+    const propId = propConflictId(conflict.path);
+    return !propId || (entity && findProp(entity.props, propId)) ? [{ conflict, index }] : [];
+  });
+};
+
+/** The conflicts of an appended draft left to look at, of fields and of relations. */
+export const appendConflictCount = (draft: ImportDraft, entityId: string): number =>
+  activeFieldConflicts(draft, entityId).length + activeRelationConflicts(draft, entityId).length;
+
+// the losers are asked for once per relation, by a draft that doesn't change
+const conflictLosersCache = new WeakMap<ImportDraft, Set<string>>();
+/**
+ * The relations the settled relation conflicts leave out: an imported one the
+ * user didn't pick is not sent, stored ones the import takes the place of are
+ * unlinked.
+ */
+const conflictLoserIds = (draft: ImportDraft): Set<string> => {
+  let losers = conflictLosersCache.get(draft);
+  if (!losers) {
+    losers = new Set(
+      Object.keys(draft.appends ?? {}).flatMap((entityId) =>
+        activeRelationConflicts(draft, entityId).flatMap(({ conflict }) =>
+          conflict.useImported
+            ? conflict.stored.map((relation) => relation.id)
+            : [conflict.importedId]
+        )
+      )
+    );
+    conflictLosersCache.set(draft, losers);
+  }
+  return losers;
+};
 
 /**
  * Adds the stored relations of an appended draft, loaded once it is appended,
@@ -228,6 +343,19 @@ export const addStoredRelations = (
         }
       : draft
   );
+};
+
+/**
+ * The drafts with the stored relations that the relation conflicts of the
+ * validation name. Import unlinks a stored relation only through the drafts'
+ * stored relations, and those of an appended draft load in the background, so
+ * these join at once: a pick of the import counts before the load ends.
+ */
+const withConflictRelations = (draft: ImportDraft, plan: ImportPlan): ImportDraft => {
+  const stored = Object.values(plan.appends).flatMap((append) =>
+    (append.relationConflicts ?? []).flatMap((conflict) => conflict.stored)
+  );
+  return stored.length ? addStoredRelations(draft, stored) : draft;
 };
 
 /**
@@ -359,8 +487,9 @@ export const storedRelationChanges = (draft: ImportDraft): StoredRelationChanges
       changes.leftOutOwners = { ...changes.leftOutOwners, [relation.id]: owners[0] };
     }
   };
+  const losers = conflictLoserIds(draft);
   for (const before of draft.storedRelations ?? []) {
-    let after = current.get(before.id);
+    let after = losers.has(before.id) ? undefined : current.get(before.id);
     const cloud = Relation.RelationRules[(after ?? before).type]?.cloudType;
     if (after && cloud) {
       const kept = after.entityIds.filter((id) => !isRemoved(draft, leftOut, id));
@@ -483,16 +612,6 @@ const linkOf = (entity: IEntity, path: string): EntityLink => {
     default:
       return { ownerId: entity.id, field: path, ids: [] };
   }
-};
-
-const findProp = (props: IProp[], propId: string): IProp | undefined => {
-  for (const prop of props) {
-    const found = prop.id === propId ? prop : findProp(prop.children, propId);
-    if (found) {
-      return found;
-    }
-  }
-  return undefined;
 };
 
 // whether the database version of an appended draft holds the link
@@ -779,22 +898,52 @@ export const setConflictChoice = (
   };
 };
 
+/** Settles one relation conflict of an appended draft to the stored or the imported relations. */
+export const setRelationConflictChoice = (
+  draft: ImportDraft,
+  entityId: string,
+  conflictIndex: number,
+  useImported: boolean
+): ImportDraft => {
+  const append = draft.appends?.[entityId];
+  if (!append?.relationConflicts?.[conflictIndex]) {
+    return draft;
+  }
+  return {
+    ...draft,
+    appends: {
+      ...draft.appends,
+      [entityId]: {
+        ...append,
+        relationConflicts: append.relationConflicts.map((candidate, index) =>
+          index === conflictIndex ? { ...candidate, useImported } : candidate
+        ),
+      },
+    },
+  };
+};
+
 /**
  * Settles every conflict of every appended draft to the stored or the
  * imported value; a conflict already settled that way is left as it is.
  */
 export const setAllConflictChoices = (draft: ImportDraft, useImported: boolean): ImportDraft =>
-  Object.entries(draft.appends ?? {}).reduce(
-    (current, [entityId, append]) =>
-      append.conflicts.reduce(
-        (next, conflict, conflictIndex) =>
-          conflict.useImported === useImported
-            ? next
-            : setConflictChoice(next, entityId, conflictIndex, useImported),
-        current
-      ),
-    draft
-  );
+  Object.entries(draft.appends ?? {}).reduce((current, [entityId, append]) => {
+    const fieldsSettled = append.conflicts.reduce(
+      (next, conflict, conflictIndex) =>
+        conflict.useImported === useImported
+          ? next
+          : setConflictChoice(next, entityId, conflictIndex, useImported),
+      current
+    );
+    return activeRelationConflicts(fieldsSettled, entityId).reduce(
+      (next, { conflict, index }) =>
+        conflict.useImported === useImported
+          ? next
+          : setRelationConflictChoice(next, entityId, index, useImported),
+      fieldsSettled
+    );
+  }, draft);
 
 const isValueCopy = (draft: ImportDraft, entityId: string) =>
   !!draft.valueCopyIds?.includes(entityId);
@@ -1094,9 +1243,13 @@ export const buildDraftDetail = (
     ...list.filter((relation) => !storedIds.has(relation.id)),
   ];
 
+  // Detail shows the relations Import leaves, not those a conflict replaces
+  const losers = conflictLoserIds(draft);
   const relations = {} as Relation.IUsedRelations;
   for (const type of RelationEnums.AllTypes) {
-    const ofType = draft.relations.filter((relation) => relation.type === type);
+    const ofType = draft.relations.filter(
+      (relation) => relation.type === type && !losers.has(relation.id)
+    );
     const own = ofType.filter((relation) =>
       isAsymmetrical(type)
         ? relation.entityIds[0] === entityId
@@ -1287,8 +1440,9 @@ const sentRelation = (
   leftOut: Map<string, string>,
   relation: Relation.IRelation
 ): Relation.IRelation | undefined => {
-  // a stored relation is written as a change to it, not as a new one
-  if (isStoredRelation(draft, relation.id)) {
+  // a stored relation is written as a change to it, not as a new one; an
+  // imported one the user didn't pick over stored ones is not written
+  if (isStoredRelation(draft, relation.id) || conflictLoserIds(draft).has(relation.id)) {
     return undefined;
   }
   // a cloud loses its removed members; one that loses none is sent as it is,

@@ -1,5 +1,6 @@
 import { entitiesDictKeys } from "@inkvisitor/shared/dictionaries/entity";
 import { EntityEnums } from "@inkvisitor/shared/enums";
+import { IEntity, ITerritory } from "@inkvisitor/shared/types";
 import { ImportIssue } from "./types";
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -47,6 +48,13 @@ export const staleMessage = (subject: string): string =>
 
 export const className = (entityClass: EntityEnums.Class): string =>
   entitiesDictKeys[entityClass]?.label ?? entityClass;
+
+/** The id of a territory's parent; undefined for the root and for other classes. */
+export const parentTerritoryId = (entity: IEntity): string | undefined => {
+  const parent =
+    entity.class === EntityEnums.Class.Territory && (entity as ITerritory).data?.parent;
+  return parent ? parent.territoryId : undefined;
+};
 
 /** "a Concept", "a Resource or a Value" */
 export const classList = (classes: EntityEnums.Class[]): string =>

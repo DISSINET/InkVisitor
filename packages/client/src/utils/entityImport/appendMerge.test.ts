@@ -153,6 +153,58 @@ describe("mergeIntoStored", () => {
     expect(skipped.props).toBe(2);
   });
 
+  it("raises one conflict per stored metaprop on the modifiers the input sets differently", () => {
+    const { Certain, Possible } = EntityEnums.Certainty;
+    const storedChild = { ...prop("place", "thagaste"), certainty: Possible };
+    const storedProp = { ...prop("born", "v-354", [storedChild]), certainty: Possible };
+    const stored = concept({ props: [storedProp] });
+    const imported = concept({
+      props: [
+        {
+          ...prop("born", "v-354", [{ ...prop("place", "thagaste"), certainty: Certain }]),
+          certainty: Certain,
+          elvl: EntityEnums.Elvl.Textual,
+        },
+      ],
+    });
+    // the input sets the parent's certainty and elvl, and the child's
+    // certainty and type elvl; the child's type elvl is the stored one
+    const raw = [
+      {
+        type: "born",
+        value: "v-354",
+        certainty: Certain,
+        elvl: EntityEnums.Elvl.Textual,
+        children: [
+          { type: { entityId: "place", elvl: "1" }, value: "thagaste", certainty: Certain },
+        ],
+      },
+    ];
+
+    const { entity, conflicts } = mergeIntoStored(stored, imported, same, { props: raw });
+
+    expect(
+      conflicts.map((conflict) => [conflict.path, conflict.storedValue, conflict.importedValue])
+    ).toEqual([
+      [
+        `props#${storedProp.id}`,
+        { elvl: storedProp.elvl, certainty: Possible },
+        { elvl: EntityEnums.Elvl.Textual, certainty: Certain },
+      ],
+      [`props#${storedChild.id}`, { certainty: Possible }, { certainty: Certain }],
+    ]);
+    // the stored values stay until the user picks the import, which takes all of them
+    expect(entity.props[0].certainty).toBe(Possible);
+    const picked = applyConflictChoice(entity, conflicts[0], true);
+    expect([picked.props[0].elvl, picked.props[0].certainty]).toEqual([
+      EntityEnums.Elvl.Textual,
+      Certain,
+    ]);
+    expect(picked.props[0].children[0].certainty).toBe(Possible);
+
+    expect(mergeIntoStored(stored, imported, same, {}).conflicts).toEqual([]);
+  });
+
   it("keeps a metaprop of the same type with another value as a new one", () => {
     const stored = concept({ props: [prop("born", "v-354")] });
     const { entity, conflicts } = mergeIntoStored(
@@ -321,6 +373,49 @@ describe("appendChanges and storedFields", () => {
 
     const withData = { ...appended, data: { ...appended.data, validations: [], extra: "x" } };
     expect(appendChanges(stored, withData).data).toEqual({ extra: "x" });
+  });
+});
+
+describe("a territory's parent", () => {
+  const territory = (parentId: string, order: number) =>
+    concept({
+      id: "council",
+      class: EntityEnums.Class.Territory,
+      data: { parent: { territoryId: parentId, order } },
+    });
+
+  it("is a conflict when the input names another one, and moves only when picked", () => {
+    const stored = territory("T0", 3);
+    const imported = territory("T5", EntityEnums.Order.Last);
+
+    const { entity, conflicts, skipped } = mergeIntoStored(stored, imported, same, {});
+    expect(conflicts).toMatchObject([
+      { path: "data.parent.territoryId", label: "parent territory", stored: "T0", imported: "T5" },
+    ]);
+    expect(skipped.fields).toBe(0);
+    expect(appendChanges(stored, entity)).toEqual({});
+
+    // the order among the children is the server's: the territory goes last
+    const moved = applyConflictChoice(entity, conflicts[0], true);
+    const changes = appendChanges(stored, moved);
+    expect(changes).toEqual({
+      data: { parent: { territoryId: "T5", order: EntityEnums.Order.Last } },
+    });
+    expect(storedFields(stored, changes)).toEqual({
+      data: { parent: { territoryId: "T0", order: 3 } },
+    });
+  });
+
+  it("is skipped when the input names the stored one, whatever the order", () => {
+    const stored = territory("T0", 3);
+    const { conflicts, skipped } = mergeIntoStored(
+      stored,
+      territory("T0", EntityEnums.Order.Last),
+      same,
+      {}
+    );
+    expect(conflicts).toEqual([]);
+    expect(skipped.fields).toBe(1);
   });
 });
 

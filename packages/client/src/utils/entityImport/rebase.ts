@@ -2,8 +2,13 @@ import { IEntity, IProp, IReference, Relation } from "@inkvisitor/shared/types";
 import {
   AppendConflict,
   AppendSkips,
+  applyConflictChoice,
   conflictOf,
+  findProp,
   labelsDiffer,
+  modifierValues,
+  PARENT_PATH,
+  propConflictId,
   SameEntity,
   sameEntityBy,
   sameReference,
@@ -89,6 +94,24 @@ const rebaseLabels = (base: string[], ours: string[], theirs: string[], rebase: 
   ];
 };
 
+// The parent id is settled as one value; the order among the children is the
+// one the database holds now.
+const rebaseParent = (
+  base: unknown,
+  ours: unknown,
+  theirs: Record<string, unknown>,
+  rebase: Rebase
+): Record<string, unknown> => ({
+  ...theirs,
+  territoryId: resolve(
+    PARENT_PATH,
+    isPlainObject(base) ? base.territoryId : undefined,
+    isPlainObject(ours) ? ours.territoryId : undefined,
+    theirs.territoryId,
+    rebase
+  ),
+});
+
 const rebaseData = (
   base: Record<string, unknown>,
   ours: Record<string, unknown>,
@@ -100,6 +123,10 @@ const rebaseData = (
   for (const key of unique([...Object.keys(theirs), ...Object.keys(ours), ...Object.keys(base)])) {
     const keyPath = `${path}.${key}`;
     const [before, own, stored] = [base[key], ours[key], theirs[key]];
+    if (path === "data" && key === "parent" && isPlainObject(stored)) {
+      out[key] = rebaseParent(before, own, stored, rebase);
+      continue;
+    }
     // a key the draft has a conflict on keeps it whole, whichever side the
     // conflict is set to, so its value is not merged into
     const hadConflict = rebase.previous.some((conflict) => conflict.path === keyPath);
@@ -273,7 +300,51 @@ export const rebaseEntity = (
     );
   }
   entity.data = rebaseData(base.data ?? {}, ours.data ?? {}, theirs.data ?? {}, "data", rebase);
-  entity.props = rebaseProps(base.props, ours.props, theirs.props, rebase, labelOf, same);
+
+  // A metaprop conflict whose modifiers the draft holds as one of its sides
+  // keeps its choice, with the modifiers stored now as its stored side, as a
+  // field conflict does. The merge gets the stored side, so the choice is no
+  // edit there; the choice is set again after. Modifiers changed in Detail to
+  // neither side end the conflict.
+  const propConflicts = previous.filter((conflict) => {
+    const propId = propConflictId(conflict.path);
+    const prop = propId && findProp(ours.props, propId);
+    if (!prop) {
+      return false;
+    }
+    const held = modifierValues(prop, Object.keys(conflict.importedValue as object));
+    return sameJson(held, conflict.storedValue) || sameJson(held, conflict.importedValue);
+  });
+  const ownProps = propConflicts.reduce(
+    (own, conflict) => applyConflictChoice(own, conflict, false),
+    ours
+  ).props;
+  entity.props = rebaseProps(base.props, ownProps, theirs.props, rebase, labelOf, same);
+  for (const conflict of propConflicts) {
+    const storedProp = findProp(theirs.props, propConflictId(conflict.path)!);
+    if (!storedProp) {
+      continue;
+    }
+    const imported = conflict.importedValue as Record<string, unknown>;
+    const storedNow = modifierValues(storedProp, Object.keys(imported));
+    // the conflict ends once the database holds the imported modifiers
+    const differing = Object.keys(imported).filter(
+      (modifier) => !sameJson(storedNow[modifier], imported[modifier])
+    );
+    if (!differing.length) {
+      continue;
+    }
+    const pick = (values: Record<string, unknown>) =>
+      Object.fromEntries(differing.map((modifier) => [modifier, values[modifier]]));
+    const kept = {
+      ...conflictOf(conflict.path, pick(storedNow), pick(imported)),
+      label: conflict.label,
+      useImported: conflict.useImported,
+    };
+    rebase.conflicts.push(kept);
+    entity.props = applyConflictChoice(entity, kept, kept.useImported).props;
+  }
+
   entity.references = rebaseById<IReference>(
     base.references,
     ours.references,

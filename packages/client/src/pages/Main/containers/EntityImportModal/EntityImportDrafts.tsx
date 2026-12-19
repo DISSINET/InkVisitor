@@ -13,6 +13,7 @@ import {
   leftOutDrafts,
   removedFromProtocols,
   searchCandidates,
+  setRelationConflictChoice,
   tabEntities,
 } from "utils/entityImport";
 import { getStoredUserRole } from "utils/userStorage";
@@ -313,6 +314,11 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
               onSearchAgain={() => searchFor(selected)}
               onConflictChoice={(conflictIndex, useImported) =>
                 onConflictChoice(selected.id, conflictIndex, useImported)
+              }
+              onRelationConflictChoice={(conflictIndex, useImported) =>
+                onDraftChange((current) =>
+                  setRelationConflictChoice(current, selected.id, conflictIndex, useImported)
+                )
               }
               onAppendTo={(storedId) => handleAppendTo(selected.id, storedId)}
               onUndoAppend={

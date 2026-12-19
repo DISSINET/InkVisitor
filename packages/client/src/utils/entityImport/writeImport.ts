@@ -331,8 +331,9 @@ export const writeImport = async (
 
   // the appended metaprops can point at created entities, so the appends are
   // undone before those are deleted
-  // the appends ran in order and stopped at the first failure
-  for (const { entity, changes } of toAppend.slice(0, appendedIds.length)) {
+  // the appends ran in order and stopped at the first failure; undone in
+  // reverse, the territories they moved pass back through no loop
+  for (const { entity, changes } of toAppend.slice(0, appendedIds.length).reverse()) {
     try {
       await api.updateEntity(entity.id, storedFields(plan.appends[entity.id].stored, changes));
     } catch (error) {

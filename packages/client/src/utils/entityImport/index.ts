@@ -11,7 +11,14 @@ export type { ImportIssue, ImportPlan, ImportValidation, StoredRelationChanges }
 export { validateImport } from "./validateImport";
 export { writeImport } from "./writeImport";
 export type { ImportWriteOutcome } from "./writeImport";
-export { describeSkips, pairWarnings, sameEntityBy } from "./appendMerge";
+export {
+  describeSkips,
+  findProp,
+  pairWarnings,
+  PARENT_PATH,
+  propConflictId,
+  sameEntityBy,
+} from "./appendMerge";
 export { rebaseAppend } from "./rebase";
 export type { AppendConflict, AppendInfo, AppendPairWarning } from "./appendMerge";
 export {
@@ -35,8 +42,12 @@ export {
   reorderDraftRelations,
   replaceEntityId,
   replaceUndoEntityId,
+  activeFieldConflicts,
+  activeRelationConflicts,
+  appendConflictCount,
   setAllConflictChoices,
   setConflictChoice,
+  setRelationConflictChoice,
   storedRelationChanges,
   toggleLeftOut,
   undoAppend,

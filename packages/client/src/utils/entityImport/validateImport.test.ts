@@ -484,6 +484,56 @@ describe("validateImport appending to a stored entity", () => {
     expect(Object.keys(plan!.appends).sort()).toEqual(["T0", "augustine"]);
   });
 
+  const storedTerritory = (id: string, parentId: string | false) =>
+    ({
+      ...existingEntity(id, EntityEnums.Class.Territory),
+      detail: "",
+      language: EntityEnums.Language.English,
+      notes: [],
+      references: [],
+      props: [],
+      updatedAt: "t1",
+      data: { parent: parentId && { territoryId: parentId, order: 1 }, protocol: {} },
+    }) as unknown as IEntity;
+  // stored: T0 › a › b › c, and T0 › d
+  const storedTree = [
+    storedTerritory("T0", false),
+    storedTerritory("a", "T0"),
+    storedTerritory("b", "a"),
+    storedTerritory("c", "b"),
+    storedTerritory("d", "T0"),
+  ];
+  const moveTo = (id: string, parentId: string) =>
+    JSON.stringify({ id, class: "T", labels: [id], data: { parent: { territoryId: parentId } } });
+
+  it("makes another parent of an appended territory a conflict, once it exists", async () => {
+    const { errors, plan } = await validateImport(moveTo("a", "d"), contextWith(storedTree));
+    expect(errors).toEqual([]);
+    expect(plan!.appends.a.conflicts).toMatchObject([
+      { path: "data.parent.territoryId", storedValue: "T0", importedValue: "d" },
+    ]);
+
+    const missing = await validateImport(moveTo("a", "nowhere"), contextWith(storedTree));
+    expect(missing.errors.map((error) => error.path)).toEqual(["data.parent.territoryId"]);
+  });
+
+  it("refuses a parent inside the territory's own branch, loading the branch level by level", async () => {
+    const context = contextWith(storedTree);
+    const { errors } = await validateImport(moveTo("a", "c"), context);
+
+    expect(errors.map((error) => error.message)).toEqual([
+      'territory parent loop: "a" → "c" → "b" → "a"',
+    ]);
+    expect(context.source.getEntities).toHaveBeenLastCalledWith(["b"]);
+  });
+
+  it("refuses a parent for the root territory", async () => {
+    const { errors } = await validateImport(moveTo("T0", "d"), contextWith(storedTree));
+    expect(errors).toMatchObject([
+      { path: "data.parent", message: 'the root territory has no parent; leave "parent" out' },
+    ]);
+  });
+
   it("refuses an appended draft whose stored entity was deleted meanwhile", async () => {
     const { errors, plan } = await validateImport(
       JSON.stringify({ id: "augustine", class: "P", labels: ["Augustine"] }),

@@ -420,9 +420,16 @@ export const StyledConflictOption = styled.button<{ $selected: boolean }>`
   }
 `;
 
+// the modifiers of a metaprop conflict, one per line
+export const StyledConflictLines = styled.span`
+  display: flex;
+  flex-direction: column;
+`;
+
 export const StyledConflictSide = styled.span`
   flex-shrink: 0;
-  width: 4.5rem;
+  min-width: 4.5rem;
+  white-space: nowrap;
   opacity: 0.7;
 `;
 

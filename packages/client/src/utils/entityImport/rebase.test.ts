@@ -121,6 +121,45 @@ describe("rebaseEntity", () => {
     expect(resolved.conflicts).toEqual([]);
   });
 
+  it("keeps the parent picked from the import, in the order the database holds now", () => {
+    const territory = (parentId: string, order: number) =>
+      entity({
+        class: EntityEnums.Class.Territory,
+        data: { parent: { territoryId: parentId, order } },
+      });
+    const settled = {
+      path: "data.parent.territoryId",
+      label: "parent territory",
+      stored: "T0",
+      imported: "T5",
+      storedValue: "T0",
+      importedValue: "T5",
+      useImported: true,
+    } as AppendConflict;
+
+    // the database reordered the territory among its children meanwhile
+    const reordered = rebaseEntity(
+      territory("T0", 1),
+      territory("T5", 1),
+      territory("T0", 2),
+      [settled],
+      labelOf
+    );
+    expect(reordered.entity.data.parent).toEqual({ territoryId: "T5", order: 2 });
+    expect(reordered.conflicts).toMatchObject([{ storedValue: "T0", useImported: true }]);
+
+    // the database moved it with no choice made here
+    const moved = rebaseEntity(
+      territory("T0", 1),
+      territory("T0", 1),
+      territory("T7", 4),
+      [],
+      labelOf
+    );
+    expect(moved.entity.data.parent).toEqual({ territoryId: "T7", order: 4 });
+    expect(moved.conflicts).toEqual([]);
+  });
+
   it("keeps a type conflict in data that is set to the stored object", () => {
     const storedValue = { from: "1900", to: "1950" };
     const base = entity({ data: { period: storedValue } });
@@ -269,6 +308,60 @@ describe("rebaseAppend", () => {
     ]);
     expect(rebased.storedRelations).toEqual([scl, { ...ant, entityIds: ["wolf", "cat"] }, added]);
     expect(notes).toEqual([]);
+  });
+
+  it("keeps a metaprop conflict's choice, with the modifiers stored now as its stored side", () => {
+    const withCertainty = (certainty: string) =>
+      entity({ props: [{ ...prop("p1", "colour", "grey"), certainty } as IProp] });
+    const settled = {
+      path: "props#p1",
+      label: "metaprop",
+      stored: '{"certainty":"1"}',
+      imported: '{"certainty":"3"}',
+      storedValue: { certainty: "1" },
+      importedValue: { certainty: "3" },
+      useImported: false,
+    } as AppendConflict;
+    // the draft holds `certainty` and the database `storedNow`
+    const rebased = (certainty: string, useImported: boolean, storedNow: string) => {
+      const draft = {
+        entities: [withCertainty(certainty)],
+        relations: [],
+        existing: {},
+        appends: {
+          wolf: {
+            stored: withCertainty("1"),
+            conflicts: [{ ...settled, useImported }],
+            skipped: emptySkips(),
+          },
+        },
+        storedRelations: [],
+      } as unknown as ImportDraft;
+      const result = rebaseAppend(draft, "wolf", withCertainty(storedNow), [], labelOf);
+      return {
+        certainty: result.draft.entities[0].props[0].certainty,
+        conflicts: result.draft.appends!.wolf.conflicts,
+        notes: result.notes,
+      };
+    };
+
+    const pickedImport = rebased("3", true, "2");
+    expect(pickedImport.certainty).toBe("3");
+    expect(pickedImport.conflicts).toMatchObject([
+      { storedValue: { certainty: "2" }, importedValue: { certainty: "3" }, useImported: true },
+    ]);
+    expect(pickedImport.notes).toEqual([]);
+
+    const keptStored = rebased("1", false, "2");
+    expect(keptStored.certainty).toBe("2");
+    expect(keptStored.conflicts).toMatchObject([
+      { storedValue: { certainty: "2" }, useImported: false },
+    ]);
+
+    // the database took the imported certainty, so nothing is left to settle
+    expect(rebased("1", false, "3").conflicts).toEqual([]);
+    // a certainty changed in Detail is neither side
+    expect(rebased("4", true, "1")).toMatchObject({ certainty: "4", conflicts: [] });
   });
 
   it("drops an edit to a stored relation the database removed, and says so", () => {

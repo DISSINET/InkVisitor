@@ -321,6 +321,34 @@ describe("writeImport", () => {
     expect(server.entities.get("wolf")!.notes).toEqual(["old"]);
   });
 
+  it("undoes the appends in reverse, so moved territories pass back through no loop", async () => {
+    const stored = (id: string) =>
+      ({ ...entity(id), notes: ["old"], updatedAt: "t1" }) as unknown as IEntity;
+    const server = fakeServer({ existing: [stored("a"), stored("b")], failRelation: "r1" });
+
+    await writeImport(
+      plan(
+        [
+          { ...stored("a"), notes: ["new"] },
+          { ...stored("b"), notes: ["new"] },
+        ],
+        [relation("r1", RelationEnums.Type.Superclass, "a", "animal")],
+        {
+          a: { stored: stored("a"), conflicts: [], skipped: emptySkips() },
+          b: { stored: stored("b"), conflicts: [], skipped: emptySkips() },
+        }
+      ),
+      server.api
+    );
+
+    expect(server.calls.filter((call) => call.startsWith("update entity"))).toEqual([
+      "update entity a notes",
+      "update entity b notes",
+      "update entity b notes",
+      "update entity a notes",
+    ]);
+  });
+
   it("writes the edits to stored relations before the new relations", async () => {
     const stored = { ...entity("wolf"), updatedAt: "t1" } as unknown as IEntity;
     const scl = relation("s1", RelationEnums.Type.Superclass, "wolf", "animal");

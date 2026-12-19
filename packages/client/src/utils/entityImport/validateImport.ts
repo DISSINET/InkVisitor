@@ -8,10 +8,19 @@ import {
   keepStoredIds,
   labelsDiffer,
   mergeIntoStored,
+  PARENT_PATH,
   sameEntityBy,
 } from "./appendMerge";
 import { unlinkEntity } from "./draft";
-import { className, isPlainObject, quote, setAtPath, staleMessage, unique } from "./helpers";
+import {
+  className,
+  isPlainObject,
+  parentTerritoryId,
+  quote,
+  setAtPath,
+  staleMessage,
+  unique,
+} from "./helpers";
 import { normalizeEntities } from "./normalizeEntities";
 import { parseImportInput } from "./parse";
 import {
@@ -102,8 +111,10 @@ const storedRefPaths = (stored: IEntity, imported: IEntity): Set<string> => {
       paths.add(`references[${referenceIndex}].value`);
     }
   });
-  // a territory's parent always stays as stored
-  paths.add("data.parent.territoryId");
+  const parentId = parentTerritoryId(imported);
+  if (parentId && parentId === parentTerritoryId(stored)) {
+    paths.add(PARENT_PATH);
+  }
   const storedProtocol = (stored as ITerritory).data?.protocol as unknown as
     | Record<string, string | string[]>
     | undefined;
@@ -319,6 +330,12 @@ export const validateImport = async (
       );
     } else if (stored.isTemplate) {
       report("id", `${quote(stored.labels[0])} is a template; the import can't append to it`);
+    } else if (
+      stored.class === EntityEnums.Class.Territory &&
+      !parentTerritoryId(stored) &&
+      parentTerritoryId(item.entity)
+    ) {
+      report("data.parent", 'the root territory has no parent; leave "parent" out');
     } else {
       appends[stored.id] = { stored, conflicts: [], skipped: emptySkips() };
       toMerge.add(stored.id);
@@ -365,7 +382,29 @@ export const validateImport = async (
   errors.push(...validateBatchIds(entities, takenIds));
   errors.push(...validateEntityRefs(newRefs, batch, existing));
 
-  const territories = validateTerritories(entities, context.role);
+  // A stored territory that moves can land in its own branch, which only the
+  // stored territories above the input's parents show. They load up to the
+  // root, one level per request.
+  const storedTerritories = new Map<string, IEntity>();
+  const moves = entities.some(({ entity }) => {
+    const stored = appends[entity.id]?.stored;
+    return !!stored && parentTerritoryId(entity) !== parentTerritoryId(stored);
+  });
+  const aboveInput = (territories: IEntity[]) =>
+    unique(territories.map((territory) => parentTerritoryId(territory) ?? "")).filter(
+      (id) => id && !batch.has(id) && !storedTerritories.has(id)
+    );
+  let level = moves ? aboveInput(entities.map(({ entity }) => entity)) : [];
+  while (level.length) {
+    const toLoad = level.filter((id) => !existing.has(id));
+    const loaded = [
+      ...level.flatMap((id) => existing.get(id) ?? []),
+      ...(toLoad.length ? await context.source.getEntities(toLoad) : []),
+    ].filter((entity) => entity.class === EntityEnums.Class.Territory);
+    loaded.forEach((territory) => storedTerritories.set(territory.id, territory));
+    level = aboveInput(loaded);
+  }
+  const territories = validateTerritories(entities, context.role, storedTerritories);
   errors.push(...territories.errors);
 
   const relations = await validateRelations(
@@ -374,13 +413,32 @@ export const validateImport = async (
     existing,
     context.source,
     appendIds,
-    context.storedRelationChanges
+    context.storedRelationChanges,
+    // Import checks the drafts as they are, with no choice left to make
+    context.allowAppend !== false
   );
   errors.push(...relations.errors);
   notes.push(...relations.notes);
 
   if (errors.length) {
     return { errors: byEntity(errors), notes: byEntity(notes), plan: null };
+  }
+
+  for (const { appendedId, relationId, stored } of relations.conflicts) {
+    const append = appends[appendedId];
+    append.relationConflicts = [
+      ...(append.relationConflicts ?? []),
+      { importedId: relationId, stored, useImported: false },
+    ];
+  }
+  // the members of the stored relations a conflict shows
+  const conflictMembers = unique(
+    relations.conflicts.flatMap(({ stored }) => stored.flatMap((relation) => relation.entityIds))
+  ).filter((entityId) => !batch.has(entityId) && !existing.has(entityId));
+  if (conflictMembers.length) {
+    (await context.source.getEntities(conflictMembers)).forEach((entity) =>
+      existing.set(entity.id, entity)
+    );
   }
 
   // A stored Value is never reused: a metaprop or reference that names one
@@ -428,6 +486,7 @@ export const validateImport = async (
         : {
             language: raw.language !== undefined,
             logicalType: isPlainObject(raw.data) && raw.data.logicalType !== undefined,
+            props: raw.props,
           };
       const result = mergeIntoStored(stored, item.entity, same, given);
       merged.set(item.entity.id, result.entity);
