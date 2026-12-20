@@ -255,6 +255,45 @@ describe("list modes", () => {
     expect(dogOf(setModes(draft, ALL_REPLACE))).toEqual(dogOf(draft));
   });
 
+  it("keeps a stored item the JSON gives again with a Value Import doesn't create", async () => {
+    const value = (id: string, label: string) =>
+      ({ ...entityOf(id, EntityEnums.Class.Value), labels: [label] }) as IEntity;
+    const storedOwl = {
+      ...storedDog,
+      id: "owl",
+      labels: ["owl"],
+      props: [prop("p-weight", "size", "v-heavy")],
+      references: [{ id: "ref-owl", resource: "book", value: "v-p5" }],
+    } as unknown as IEntity;
+    const stored = [
+      ...known,
+      storedOwl,
+      value("v-heavy", "heavy"),
+      value("v-heavy-other", "heavy"),
+      value("v-p5", "p. 5"),
+    ];
+    // a stored Value of another id gets a copy, and a new one is in the batch;
+    // the merge finds both items stored, so Import creates neither Value
+    const input = [
+      {
+        id: "owl",
+        class: "C",
+        labels: ["owl"],
+        props: [{ type: "size", value: "v-heavy-other" }],
+        references: [{ resource: "book", value: "v-p5-new" }],
+      },
+      { id: "v-p5-new", class: "V", labels: ["p. 5"] },
+    ];
+    const draft = await review(input, [], stored);
+    for (const mode of ["update", "replace"] as const) {
+      const owl = setModes(draft, { props: mode, references: mode }).entities.find(
+        (entity) => entity.id === "owl"
+      )!;
+      expect(owl.props.map((item) => item.id)).toEqual(["p-weight"]);
+      expect(owl.references.map((reference) => reference.id)).toEqual(["ref-owl"]);
+    }
+  });
+
   it("counts an empty list of the drafts as left out", async () => {
     const input = [{ id: "dog", class: "C", labels: ["dog"], notes: [], props: [] }];
     const omitted = async (fromDrafts: boolean) =>

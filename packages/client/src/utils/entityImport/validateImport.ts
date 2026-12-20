@@ -10,6 +10,7 @@ import {
   mergeIntoStored,
   PARENT_PATH,
   sameEntityBy,
+  withStoredIds,
 } from "./appendMerge";
 import { unlinkEntity } from "./draft";
 import {
@@ -497,8 +498,12 @@ export const validateImport = async (
       merged.set(item.entity.id, result.entity);
       appends[item.entity.id].conflicts = result.conflicts;
       appends[item.entity.id].skipped = result.skipped;
-      const { labels, notes, props, references } = item.entity;
-      appends[item.entity.id].input = { labels, notes, props, references };
+      const { labels, notes } = item.entity;
+      appends[item.entity.id].input = {
+        labels,
+        notes,
+        ...withStoredIds(stored, item.entity, same),
+      };
       // the drafts hold every list, so there an empty one counts as left out,
       // and so do labels with no alternative one
       appends[item.entity.id].omittedLists = REPLACE_CATEGORIES.filter((list) => {

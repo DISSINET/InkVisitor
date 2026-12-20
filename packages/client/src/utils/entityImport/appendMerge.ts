@@ -64,7 +64,8 @@ export interface AppendInfo {
   // no label of the input matches a stored one: its id may point at another
   // entity than the one the input means
   labelMismatch?: boolean;
-  // the input's own lists, as merged, for replace mode to compare the stored ones with
+  // the input's own lists, as merged, for replace mode to compare the stored
+  // ones with; an item the stored entity holds has the stored ids
   input?: Pick<IEntity, (typeof FIELD_CATEGORIES)[number]>;
   // the lists the input leaves out, which replace keeps as stored
   omittedLists?: ReplaceCategory[];
@@ -239,6 +240,40 @@ export const sameReference = (stored: IReference, imported: IReference, same: Sa
 export const sameProp = (stored: IProp, imported: IProp, same: SameEntity) =>
   same(stored.type.entityId, imported.type.entityId) &&
   same(stored.value.entityId, imported.value.entityId);
+
+/**
+ * The imported metaprops and references, each one a stored item matches
+ * written with the ids of that stored item; metaprop children compare with the
+ * children of their match. Import creates no Value the input names for a
+ * stored item, so later only the stored ids still find it.
+ */
+export const withStoredIds = (
+  stored: Pick<IEntity, "props" | "references">,
+  imported: Pick<IEntity, "props" | "references">,
+  same: SameEntity
+): Pick<IEntity, "props" | "references"> => {
+  const propsOf = (storedProps: IProp[], importedProps: IProp[]): IProp[] =>
+    importedProps.map((prop) => {
+      const match = storedProps.find((candidate) => sameProp(candidate, prop, same));
+      return match
+        ? {
+            ...prop,
+            type: { ...prop.type, entityId: match.type.entityId },
+            value: { ...prop.value, entityId: match.value.entityId },
+            children: propsOf(match.children, prop.children),
+          }
+        : prop;
+    });
+  return {
+    props: propsOf(stored.props, imported.props),
+    references: imported.references.map((reference) => {
+      const match = stored.references.find((candidate) =>
+        sameReference(candidate, reference, same)
+      );
+      return match ? { ...reference, resource: match.resource, value: match.value } : reference;
+    }),
+  };
+};
 
 /**
  * The stored metaprops plus the imported ones they lack. An imported metaprop
