@@ -16,7 +16,7 @@ import {
 } from "./draft";
 import { rebaseAppend } from "./rebase";
 import { isOwnRelation } from "./relations";
-import { setReplaceMode } from "./replace";
+import { ListMode, ReplaceCategory, setListMode } from "./replace";
 import { replaceSummary } from "./replaceSummary";
 import { validateImport } from "./validateImport";
 
@@ -117,17 +117,41 @@ const propsOf = (props: IProp[]): string[] =>
     `${item.type.entityId}=${item.value.entityId}`,
     ...propsOf(item.children).map((child) => `  ${child}`),
   ]);
-const FIELDS = ["props", "references", "labels", "notes"] as const;
+const KEYED = {
+  props: "update",
+  references: "update",
+  labels: "replace",
+  notes: "replace",
+} as const;
+const ALL_REPLACE = {
+  props: "replace",
+  references: "replace",
+  labels: "replace",
+  notes: "replace",
+} as const;
+const ALL_APPEND = {
+  props: "append",
+  references: "append",
+  labels: "append",
+  notes: "append",
+} as const;
+const setModes = (
+  draft: ImportDraft,
+  modes: Partial<Record<ReplaceCategory, ListMode>>,
+  entityId?: string
+) =>
+  Object.entries(modes).reduce(
+    (current, [category, mode]) =>
+      setListMode(current, category as ReplaceCategory, mode, entityId),
+    draft
+  );
 
-describe("replace mode", () => {
-  it("takes out the stored items the import replaces, and puts them back on append", async () => {
+describe("list modes", () => {
+  it("takes out the stored items the modes drop, and puts them back on append", async () => {
     const draft = await review([dogInput, newValue]);
     const appended = dogOf(draft);
 
-    const replaced = FIELDS.reduce(
-      (current, category) => setReplaceMode(current, category, true),
-      draft
-    );
+    const replaced = setModes(draft, KEYED);
     const dog = dogOf(replaced);
     // a stored metaprop of a type the import gives goes, on its own level;
     // one the import gives itself stays
@@ -150,46 +174,123 @@ describe("replace mode", () => {
     expect(written.notes).toEqual(dog.notes);
     expect(written.references.map((reference) => reference.resource)).toEqual(["book", "wordnet"]);
 
-    const back = FIELDS.reduce(
-      (current, category) => setReplaceMode(current, category, false),
-      replaced
-    );
-    expect(dogOf(back)).toEqual(appended);
+    expect(dogOf(setModes(replaced, ALL_APPEND))).toEqual(appended);
   });
 
-  it("replaces nothing of a list the import gives no item of", async () => {
-    const draft = await review([{ id: "dog", class: "C", labels: ["dog"] }]);
-    const replaced = FIELDS.reduce(
-      (current, category) => setReplaceMode(current, category, true),
-      draft
-    );
-    expect(dogOf(replaced)).toEqual(dogOf(draft));
+  it("updates by type or resource, and replaces with only what the JSON gives", async () => {
+    const input = {
+      id: "dog",
+      class: "C",
+      labels: ["dog"],
+      notes: [],
+      props: [{ type: "color", value: "blue" }],
+      references: [{ resource: "wordnet", value: "v-new" }],
+    };
+    const draft = await review([input, newValue]);
+    const newReferenceId = dogOf(draft).references[2].id;
+
+    // update: the stored colors and the wordnet reference go, the size and
+    // the book stay
+    const updated = setModes(draft, { props: "update", references: "update" });
+    expect(propsOf(dogOf(updated).props)).toEqual(["size=big", "color=blue"]);
+    expect(dogOf(updated).references.map((reference) => reference.id)).toEqual([
+      "ref-book",
+      newReferenceId,
+    ]);
+
+    // replace: only what the JSON gives stays, so the empty notes and the
+    // labels without an alternative one empty those lists
+    const replaced = setModes(updated, ALL_REPLACE);
+    const dog = dogOf(replaced);
+    expect(propsOf(dog.props)).toEqual(["color=blue"]);
+    expect(dog.references.map((reference) => reference.id)).toEqual([newReferenceId]);
+    expect(dog.labels).toEqual(["dog"]);
+    expect(dog.notes).toEqual([]);
+    expect(replaceSummary(replaced).lines).toEqual([
+      { mode: "replace", category: "props", keyId: "color", entityCount: 1, removed: 2, added: 1 },
+      { mode: "replace", category: "props", keyId: "size", entityCount: 1, removed: 1, added: 0 },
+      {
+        mode: "replace",
+        category: "references",
+        keyId: "wordnet",
+        entityCount: 1,
+        removed: 1,
+        added: 1,
+      },
+      {
+        mode: "replace",
+        category: "references",
+        keyId: "book",
+        entityCount: 1,
+        removed: 1,
+        added: 0,
+      },
+      {
+        mode: "replace",
+        category: "labels",
+        keyId: undefined,
+        entityCount: 1,
+        removed: 2,
+        added: 0,
+      },
+      {
+        mode: "replace",
+        category: "notes",
+        keyId: undefined,
+        entityCount: 1,
+        removed: 2,
+        added: 0,
+      },
+    ]);
+
+    // back to update, what only replace drops returns to its stored place
+    const back = dogOf(setModes(replaced, { props: "update", references: "update" }));
+    expect(propsOf(back.props)).toEqual(["size=big", "color=blue"]);
+    expect(back.references.map((reference) => reference.id)).toEqual(["ref-book", newReferenceId]);
+  });
+
+  it("keeps a list the JSON leaves out, even under replace", async () => {
+    const draft = await review([{ id: "dog", class: "C", labels: ["dog", "hound", "doggy"] }]);
+    expect(dogOf(setModes(draft, ALL_REPLACE))).toEqual(dogOf(draft));
+  });
+
+  it("counts an empty list of the drafts as left out", async () => {
+    const input = [{ id: "dog", class: "C", labels: ["dog"], notes: [], props: [] }];
+    const omitted = async (fromDrafts: boolean) =>
+      (await validateImport(JSON.stringify(input), { ...contextWith(known, []), fromDrafts })).plan!
+        .appends.dog.omittedLists;
+    // the drafts hold every list, so only a list with an item counts as given
+    expect(await omitted(true)).toEqual(["relations", "props", "references", "labels", "notes"]);
+    expect(await omitted(false)).toEqual(["relations", "references"]);
   });
 
   it("keeps an item taken out and then added again in Detail", async () => {
-    const draft = setReplaceMode(await review([dogInput, newValue]), "notes", true);
+    const draft = setListMode(await review([dogInput, newValue]), "notes", "replace");
     const readded = updateDraftEntity(draft, "dog", {
       notes: [...dogOf(draft).notes, "old note"],
     });
     // added again, Import keeps it, so the summary drops nothing
     expect(replaceSummary(readded).lines).toEqual([]);
-    const synced = setReplaceMode(readded, "labels", true);
+    const synced = setListMode(readded, "labels", "replace");
     expect(dogOf(synced).notes).toEqual(["kept note", "new note", "old note"]);
   });
 
   it("lets one entity override the batch, until it matches the batch again", async () => {
-    const draft = setReplaceMode(await review([dogInput, newValue]), "props", true);
-    const own = setReplaceMode(draft, "props", false, "dog");
-    expect(own.replaceModes).toEqual({ batch: ["props"], entities: { dog: { props: false } } });
+    const draft = setListMode(await review([dogInput, newValue]), "props", "update");
+    const own = setListMode(draft, "props", "append", "dog");
+    expect(own.replaceModes).toEqual({
+      batch: { props: "update" },
+      entities: { dog: { props: "append" } },
+    });
     expect(propsOf(dogOf(own).props)).toContain("color=green");
 
-    const following = setReplaceMode(own, "props", true, "dog");
-    expect(following.replaceModes).toEqual({ batch: ["props"], entities: {} });
+    const following = setListMode(own, "props", "update", "dog");
+    expect(following.replaceModes).toEqual({ batch: { props: "update" }, entities: {} });
     expect(propsOf(dogOf(following).props)).not.toContain("color=green");
   });
 
   it("drops an entity's own modes when its append is undone", async () => {
-    const draft = setReplaceMode(await review([dogInput, newValue]), "notes", true, "dog");
+    const draft = setListMode(await review([dogInput, newValue]), "notes", "replace", "dog");
     const undone = undoAppend(draft, {
       entityId: "draft-dog",
       storedId: "dog",
@@ -202,10 +303,10 @@ describe("replace mode", () => {
       draftIds: [],
       createdIds: [],
     });
-    expect(undone.replaceModes).toEqual({ batch: [], entities: {} });
+    expect(undone.replaceModes).toEqual({ batch: {}, entities: {} });
   });
 
-  it("unlinks the entity's own stored relations of a type the import gives it", async () => {
+  describe("relations", () => {
     const stored = [
       relation("s-animal", Superclass, "dog", "animal"),
       relation("s-pet", Superclass, "dog", "pet"),
@@ -213,42 +314,66 @@ describe("replace mode", () => {
       relation("s-bad", Antonym, "dog", "bad"),
       relation("s-cat", Related, "dog", "cat"),
     ];
-    const draft = await review(
-      [
+    const dogWith = (relations?: object[]) => ({
+      id: "dog",
+      class: "C",
+      labels: ["dog"],
+      ...(relations && { relations }),
+    });
+    const given = [
+      { type: "SCL", entityIds: ["mammal"] },
+      { type: "SCL", entityIds: ["pet"] },
+      { type: "ANT", entityIds: ["good"] },
+    ];
+    const unlinked = (draft: ImportDraft) =>
+      storedRelationChanges(draft).deleted.map((item) => item.id);
+
+    it("unlinks under update the entity's own stored relations of a type the import gives it", async () => {
+      const draft = await review([dogWith(given)], stored);
+      expect(unlinked(draft)).toEqual([]);
+
+      const updated = setListMode(draft, "relations", "update");
+      // the superclass the import gives again stays, and so do the relation
+      // pointing at the entity and the one of a type the import doesn't give
+      expect(unlinked(updated)).toEqual(["s-animal", "s-bad"]);
+      const detail = buildDraftDetail(updated, "dog", UserEnums.RoleMode.Admin)!;
+      const superclasses = detail.relations[Superclass]!;
+      expect(superclasses.connections.map((item) => item.entityIds[1])).toEqual(["pet", "mammal"]);
+      expect(superclasses.iConnections?.map((item) => item.id)).toEqual(["s-wolf"]);
+
+      expect(replaceSummary(updated).lines).toEqual([
         {
-          id: "dog",
-          class: "C",
-          labels: ["dog"],
-          relations: [
-            { type: "SCL", entityIds: ["mammal"] },
-            { type: "SCL", entityIds: ["pet"] },
-            { type: "ANT", entityIds: ["good"] },
-          ],
+          mode: "update",
+          category: "relations",
+          keyId: Superclass,
+          entityCount: 1,
+          removed: 1,
+          added: 1,
         },
-      ],
-      stored
-    );
-    expect(storedRelationChanges(draft).deleted).toEqual([]);
+        {
+          mode: "update",
+          category: "relations",
+          keyId: Antonym,
+          entityCount: 1,
+          removed: 1,
+          added: 1,
+        },
+      ]);
+    });
 
-    const replaced = setReplaceMode(draft, "relations", true);
-    // the superclass the import gives again stays, and so do the relation
-    // pointing at the entity and the one of a type the import doesn't give
-    expect(storedRelationChanges(replaced).deleted.map((item) => item.id)).toEqual([
-      "s-animal",
-      "s-bad",
-    ]);
-    const detail = buildDraftDetail(replaced, "dog", UserEnums.RoleMode.Admin)!;
-    const superclasses = detail.relations[Superclass]!;
-    expect(superclasses.connections.map((item) => item.entityIds[1])).toEqual(["pet", "mammal"]);
-    expect(superclasses.iConnections?.map((item) => item.id)).toEqual(["s-wolf"]);
+    it("unlinks under replace every own stored relation the import doesn't give", async () => {
+      const replaced = setListMode(await review([dogWith(given)], stored), "relations", "replace");
+      expect(unlinked(replaced)).toEqual(["s-animal", "s-bad", "s-cat"]);
 
-    expect(replaceSummary(replaced).lines).toEqual([
-      { category: "relations", keyId: Superclass, entityCount: 1, removed: 1, added: 1 },
-      { category: "relations", keyId: Antonym, entityCount: 1, removed: 1, added: 1 },
-    ]);
+      // an empty list unlinks them all; a left-out one keeps them
+      const emptied = setListMode(await review([dogWith([])], stored), "relations", "replace");
+      expect(unlinked(emptied)).toEqual(["s-animal", "s-pet", "s-bad", "s-cat"]);
+      const kept = setListMode(await review([dogWith()], stored), "relations", "replace");
+      expect(unlinked(kept)).toEqual([]);
+    });
   });
 
-  it("settles the relation conflicts of an entity that replaces its relations to the import", async () => {
+  it("settles the relation conflicts of an entity that updates its relations to the import", async () => {
     const person = (id: string) =>
       ({
         ...entityOf(id, EntityEnums.Class.Person),
@@ -279,10 +404,10 @@ describe("replace mode", () => {
     );
     expect(activeRelationConflicts(draft, "rex")).toHaveLength(1);
 
-    const replaced = setReplaceMode(draft, "relations", true);
-    expect(activeRelationConflicts(replaced, "rex")).toEqual([]);
-    expect(storedRelationChanges(replaced).deleted).toEqual([storedIde]);
-    const [rex] = draftToImportJson(replaced) as { relations: object[] }[];
+    const updated = setListMode(draft, "relations", "update");
+    expect(activeRelationConflicts(updated, "rex")).toEqual([]);
+    expect(storedRelationChanges(updated).deleted).toEqual([storedIde]);
+    const [rex] = draftToImportJson(updated) as { relations: object[] }[];
     expect(rex.relations).toEqual([
       { type: Identification, entityIds: ["rex", "fido"], certainty: "1" },
     ]);
@@ -309,16 +434,16 @@ describe("replace mode", () => {
     // the stored superclass implies it, so the drafts skip it
     expect(sent(draft)).toEqual([]);
 
-    // moving the entity up the tree: replace unlinks the stored superclass
-    const replaced = setReplaceMode(draft, "relations", true);
-    expect(storedRelationChanges(replaced).deleted.map((item) => item.id)).toEqual(["s-mammal"]);
-    expect(sent(replaced)).toEqual([{ type: Superclass, entityIds: ["dog", "animal"] }]);
+    // moving the entity up the tree: update unlinks the stored superclass
+    const updated = setListMode(draft, "relations", "update");
+    expect(storedRelationChanges(updated).deleted.map((item) => item.id)).toEqual(["s-mammal"]);
+    expect(sent(updated)).toEqual([{ type: Superclass, entityIds: ["dog", "animal"] }]);
     // Import's check sees the stored superclass unlinked, so it writes the new one
-    const { plan: written } = await validateImport(JSON.stringify(draftToImportJson(replaced)), {
+    const { plan: written } = await validateImport(JSON.stringify(draftToImportJson(updated)), {
       ...contextWith(known, stored),
-      appendTargets: appendTargetsOf(replaced),
+      appendTargets: appendTargetsOf(updated),
       allowAppend: false,
-      storedRelationChanges: storedRelationChanges(replaced),
+      storedRelationChanges: storedRelationChanges(updated),
     });
     expect(written!.relations).toMatchObject([{ type: Superclass, entityIds: ["dog", "animal"] }]);
 
@@ -328,18 +453,36 @@ describe("replace mode", () => {
     ]);
   });
 
-  it("sums up what replace mode does, by type, resource and list", async () => {
-    const draft = FIELDS.reduce(
-      (current, category) => setReplaceMode(current, category, true),
-      await review([dogInput, newValue])
-    );
+  it("sums up what the modes do, by mode, then type, resource and list", async () => {
+    const draft = setModes(await review([dogInput, newValue]), KEYED);
     expect(replaceSummary(draft)).toEqual({
       lines: [
-        { category: "props", keyId: "shade", entityCount: 1, removed: 1, added: 1 },
-        { category: "props", keyId: "color", entityCount: 1, removed: 1, added: 1 },
-        { category: "references", keyId: "wordnet", entityCount: 1, removed: 1, added: 1 },
-        { category: "labels", keyId: undefined, entityCount: 1, removed: 2, added: 1 },
-        { category: "notes", keyId: undefined, entityCount: 1, removed: 1, added: 1 },
+        { mode: "update", category: "props", keyId: "shade", entityCount: 1, removed: 1, added: 1 },
+        { mode: "update", category: "props", keyId: "color", entityCount: 1, removed: 1, added: 1 },
+        {
+          mode: "update",
+          category: "references",
+          keyId: "wordnet",
+          entityCount: 1,
+          removed: 1,
+          added: 1,
+        },
+        {
+          mode: "replace",
+          category: "labels",
+          keyId: undefined,
+          entityCount: 1,
+          removed: 2,
+          added: 1,
+        },
+        {
+          mode: "replace",
+          category: "notes",
+          keyId: undefined,
+          entityCount: 1,
+          removed: 1,
+          added: 1,
+        },
       ],
       otherUnlinks: 0,
       changes: 0,
@@ -347,7 +490,7 @@ describe("replace mode", () => {
   });
 
   it("replaces what the database holds now after a move onto its current version", async () => {
-    const draft = setReplaceMode(await review([dogInput, newValue]), "notes", true);
+    const draft = setListMode(await review([dogInput, newValue]), "notes", "replace");
     const readded = updateDraftEntity(draft, "dog", {
       notes: [...dogOf(draft).notes, "old note"],
     });
@@ -360,7 +503,7 @@ describe("replace mode", () => {
     // the note the database gained goes too; the one added again in Detail stays
     expect(dogOf(rebased).notes).toEqual(["old note", "kept note", "new note"]);
 
-    const appending = setReplaceMode(rebased, "notes", false);
+    const appending = setListMode(rebased, "notes", "append");
     expect(dogOf(appending).notes).toEqual(["old note", "kept note", "db note", "new note"]);
   });
 });

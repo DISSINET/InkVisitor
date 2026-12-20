@@ -673,3 +673,15 @@ export const StyledReplaceMode = styled.span`
 export const StyledReplaceModesLabel = styled(StyledReplaceMode)`
   font-weight: ${({ theme }) => theme.fontWeight["bold"]};
 `;
+
+// what each mode makes of one stored list, in the hint of the modes
+export const StyledModesExample = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space[1]};
+  max-width: 35rem;
+`;
+
+export const StyledModeName = styled.span`
+  font-weight: ${({ theme }) => theme.fontWeight["bold"]};
+`;

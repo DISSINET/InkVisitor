@@ -22,7 +22,7 @@ import { count, getAtPath, isPlainObject, sameJson, setAtPath, unique } from "./
 import { normalizeEntities } from "./normalizeEntities";
 import { collectEntityRefs } from "./references";
 import { isOwnRelation, relationKey } from "./relations";
-import { ReplaceModes, replacedRelations, replacesFor, syncReplacedFields } from "./replace";
+import { listModeFor, ReplaceModes, replacedRelations, syncReplacedFields } from "./replace";
 import { ImportIssue, ImportPlan, StoredRelationChanges } from "./types";
 
 /**
@@ -337,10 +337,12 @@ const heldRelationConflicts = (draft: ImportDraft, entityId: string, relationIds
 
 /**
  * The relation conflicts of an appended draft left for the user to settle;
- * a draft that replaces its relations settles them to the import.
+ * a draft that updates or replaces its relations settles them to the import.
  */
 export const activeRelationConflicts = (draft: ImportDraft, entityId: string) =>
-  replacesFor(draft, entityId, "relations") ? [] : heldRelationConflicts(draft, entityId);
+  listModeFor(draft, entityId, "relations") === "append"
+    ? heldRelationConflicts(draft, entityId)
+    : [];
 
 /**
  * The field conflicts of an appended draft, without those on a metaprop
@@ -360,8 +362,8 @@ export const appendConflictCount = (draft: ImportDraft, entityId: string): numbe
 
 interface RelationDrops {
   dropped: Set<string>;
-  // the stored relations unlinked as a draft replaces its relations, each
-  // with that draft
+  // the stored relations unlinked as a draft updates or replaces its
+  // relations, each with that draft
   replaced: Map<string, string>;
 }
 
@@ -371,7 +373,7 @@ const relationDropsCache = new WeakMap<ImportDraft, RelationDrops>();
  * The relations Import leaves out. An imported relation whose conflict keeps
  * the stored ones is not sent, and neither is one that stored relations still
  * imply; the stored ones a conflict settled to the import takes the place of
- * are unlinked, and so are those replace mode drops, see replacedRelations.
+ * are unlinked, and so are those the list modes drop, see replacedRelations.
  */
 const relationDropsOf = (draft: ImportDraft): RelationDrops => {
   let drops = relationDropsCache.get(draft);
@@ -380,7 +382,7 @@ const relationDropsOf = (draft: ImportDraft): RelationDrops => {
     const losers = new Set<string>();
     const replaced = new Map<string, string>();
     for (const entityId of Object.keys(draft.appends ?? {})) {
-      const replaces = replacesFor(draft, entityId, "relations");
+      const replaces = listModeFor(draft, entityId, "relations") !== "append";
       for (const { conflict } of heldRelationConflicts(draft, entityId, present)) {
         if (!conflict.useImported && !replaces) {
           losers.add(conflict.importedId);
@@ -414,8 +416,8 @@ export const droppedRelationIds = (draft: ImportDraft): Set<string> =>
   relationDropsOf(draft).dropped;
 
 /**
- * The stored relations Import unlinks because an appended draft replaces its
- * relations, each with that draft.
+ * The stored relations Import unlinks because an appended draft updates or
+ * replaces its relations, each with that draft.
  */
 export const replaceUnlinks = (draft: ImportDraft): Map<string, string> =>
   relationDropsOf(draft).replaced;

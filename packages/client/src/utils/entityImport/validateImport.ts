@@ -29,6 +29,7 @@ import {
   validateEntityRefs,
 } from "./references";
 import { isOwnRelation, normalizeRelationItems, relationKey, validateRelations } from "./relations";
+import { REPLACE_CATEGORIES } from "./replace";
 import { validateTerritories } from "./territories";
 import {
   ImportDataSource,
@@ -498,6 +499,14 @@ export const validateImport = async (
       appends[item.entity.id].skipped = result.skipped;
       const { labels, notes, props, references } = item.entity;
       appends[item.entity.id].input = { labels, notes, props, references };
+      // the drafts hold every list, so there an empty one counts as left out,
+      // and so do labels with no alternative one
+      appends[item.entity.id].omittedLists = REPLACE_CATEGORIES.filter((list) => {
+        const value = raw[list];
+        return context.fromDrafts
+          ? !(Array.isArray(value) && value.length > (list === "labels" ? 1 : 0))
+          : value === undefined;
+      });
       // the drafts' own append was picked by the user, the input's id was not
       appends[item.entity.id].labelMismatch =
         !context.fromDrafts && labelsDiffer(stored.labels, item.entity.labels);

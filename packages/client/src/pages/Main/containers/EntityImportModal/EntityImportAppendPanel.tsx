@@ -25,6 +25,8 @@ import {
   describeSkips,
   findProp,
   ImportDraft,
+  listModeFor,
+  ListMode,
   ownReplaceCategories,
   pairWarnings,
   PARENT_PATH,
@@ -32,7 +34,6 @@ import {
   REPLACE_CATEGORIES,
   ReplaceCategory,
   replacedCounts,
-  replacesFor,
   sameEntityBy,
   skippedImplied,
   STALE_ACTION,
@@ -117,8 +118,8 @@ interface EntityImportAppendPanel {
   onSearchAgain: () => void;
   onConflictChoice: (conflictIndex: number, useImported: boolean) => void;
   onRelationConflictChoice: (conflictIndex: number, useImported: boolean) => void;
-  // sets a list of this appended entity to replace or append, apart from the batch
-  onReplaceModeChange: (category: ReplaceCategory, replace: boolean) => void;
+  // sets the mode of a list of this appended entity, apart from the batch
+  onListModeChange: (category: ReplaceCategory, mode: ListMode) => void;
   onAppendTo: (storedId: string) => void;
   // given for a draft appended in the tabs
   onUndoAppend?: () => void;
@@ -140,7 +141,7 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
   onSearchAgain,
   onConflictChoice,
   onRelationConflictChoice,
-  onReplaceModeChange,
+  onListModeChange,
   onAppendTo,
   onUndoAppend,
   onRebase,
@@ -168,9 +169,11 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
         <StyledAppendText key={entityId}>{entityId || "no value"}</StyledAppendText>
       );
     };
-    // a list the entity replaces holds only what the import gives
+    // a list the entity updates or replaces keeps no stored item beside the
+    // input's of its type or resource
     const pairs = pairWarnings(append.stored, entity, sameEntityBy(entityOf)).filter(
-      (warning) => !replacesFor(draft, entity.id, warning.kind === "prop" ? "props" : "references")
+      (warning) =>
+        listModeFor(draft, entity.id, warning.kind === "prop" ? "props" : "references") === "append"
     );
     const replacedCount = replacedCounts(draft, entity.id);
     const replaced = REPLACE_CATEGORIES.filter((category) => replacedCount[category] > 0)
@@ -224,21 +227,23 @@ export const EntityImportAppendPanel: React.FC<EntityImportAppendPanel> = ({
         <StyledAppendSection>
           <EntityImportReplaceModes
             label="This entity:"
-            replaces={(category) => replacesFor(draft, entity.id, category)}
-            onChange={onReplaceModeChange}
+            modeOf={(category) => listModeFor(draft, entity.id, category)}
+            onChange={onListModeChange}
             ownCategories={ownReplaceCategories(draft, entity.id)}
             onFollowBatch={(category) =>
-              onReplaceModeChange(category, replacesFor(draft, undefined, category))
+              onListModeChange(category, listModeFor(draft, undefined, category))
             }
           />
           {replaced && (
-            <StyledAppendText>{`Replace drops from the stored entity: ${replaced}.`}</StyledAppendText>
+            <StyledAppendText>{`Import drops from the stored entity: ${replaced}.`}</StyledAppendText>
           )}
         </StyledAppendSection>
         {implied.length > 0 && (
           <StyledAppendSection>
             <StyledAppendRowLabel>
-              {"Skipped while a stored relation implies it; replacing the relations writes it:"}
+              {
+                "Skipped while a stored relation implies it; update or replace on relations writes it:"
+              }
             </StyledAppendRowLabel>
             {implied.map((relation) => (
               <StyledAppendText key={relation.id}>

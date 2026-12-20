@@ -14,8 +14,8 @@ import {
   removedFromProtocols,
   searchCandidates,
   setRelationConflictChoice,
-  replacesFor,
-  setReplaceMode,
+  listModeFor,
+  setListMode,
   tabEntities,
 } from "utils/entityImport";
 import { getStoredUserRole } from "utils/userStorage";
@@ -269,9 +269,9 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
           <StyledReplaceBar>
             <EntityImportReplaceModes
               label="Appended entities:"
-              replaces={(category) => replacesFor(draft, undefined, category)}
-              onChange={(category, replace) =>
-                onDraftChange((current) => setReplaceMode(current, category, replace))
+              modeOf={(category) => listModeFor(draft, undefined, category)}
+              onChange={(category, mode) =>
+                onDraftChange((current) => setListMode(current, category, mode))
               }
             />
           </StyledReplaceBar>
@@ -336,8 +336,8 @@ export const EntityImportDrafts: React.FC<EntityImportDrafts> = ({
                   setRelationConflictChoice(current, selected.id, conflictIndex, useImported)
                 )
               }
-              onReplaceModeChange={(category, replace) =>
-                onDraftChange((current) => setReplaceMode(current, category, replace, selected.id))
+              onListModeChange={(category, mode) =>
+                onDraftChange((current) => setListMode(current, category, mode, selected.id))
               }
               onAppendTo={(storedId) => handleAppendTo(selected.id, storedId)}
               onUndoAppend={

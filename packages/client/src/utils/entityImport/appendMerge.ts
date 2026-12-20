@@ -2,6 +2,7 @@ import { EntityEnums } from "@inkvisitor/shared/enums";
 import { IEntity, IProp, IReference, Relation } from "@inkvisitor/shared/types";
 import { isDuplicateLabel } from "utils/entityLabels";
 import { count, getAtPath, isPlainObject, parentTerritoryId, sameJson, setAtPath } from "./helpers";
+import type { ReplaceCategory } from "./replace";
 
 /**
  * A field that holds one value, set differently in the database and in the
@@ -65,6 +66,8 @@ export interface AppendInfo {
   labelMismatch?: boolean;
   // the input's own lists, as merged, for replace mode to compare the stored ones with
   input?: Pick<IEntity, (typeof FIELD_CATEGORIES)[number]>;
+  // the lists the input leaves out, which replace keeps as stored
+  omittedLists?: ReplaceCategory[];
   // the stored relations the input gives again, by relationKey
   heldRelationKeys?: string[];
   // tree relations of the import that stored relations of the entity imply;

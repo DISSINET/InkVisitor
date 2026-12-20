@@ -8,11 +8,18 @@ import {
   storedRelationChanges,
 } from "./draft";
 import { isOwnRelation } from "./relations";
-import { droppedItems, REPLACE_CATEGORIES, ReplaceCategory } from "./replace";
+import {
+  droppedItems,
+  ListMode,
+  listModeFor,
+  REPLACE_CATEGORIES,
+  ReplaceCategory,
+} from "./replace";
 import { StoredRelationChanges } from "./types";
 
-/** What replace mode does to one kind of stored item. */
+/** What update or replace does to one kind of stored item. */
 export interface ReplaceSummaryLine {
+  mode: Exclude<ListMode, "append">;
   category: ReplaceCategory;
   // the relation type, the metaprop type or the resource; none for labels and notes
   keyId?: string;
@@ -30,7 +37,7 @@ export interface ReplaceSummary {
   changes: number;
 }
 
-/** How many stored items replace mode drops from one appended entity, by list. */
+/** How many stored items the list modes drop from one appended entity, by list. */
 export const replacedCounts = (
   draft: ImportDraft,
   entityId: string
@@ -59,9 +66,9 @@ export const skippedImplied = (draft: ImportDraft, entityId: string): Relation.I
 };
 
 /**
- * What Import does with replace mode on, before it writes: by relation type,
- * metaprop type and resource, and for alternative labels and notes. The
- * appended entities left out of the import count for nothing.
+ * What Import does with update or replace on, before it writes: by mode, and
+ * by relation type, metaprop type and resource, and for alternative labels
+ * and notes. The appended entities left out of the import count for nothing.
  */
 export const replaceSummary = (
   draft: ImportDraft,
@@ -69,6 +76,7 @@ export const replaceSummary = (
 ): ReplaceSummary => {
   const leftOut = leftOutDrafts(draft);
   interface Group {
+    mode: ReplaceSummaryLine["mode"];
     category: ReplaceCategory;
     keyId?: string;
     removed: number;
@@ -76,10 +84,19 @@ export const replaceSummary = (
     addedIds: Set<string>;
   }
   const groups = new Map<string, Group>();
-  const groupOf = (category: ReplaceCategory, keyId?: string): Group => {
-    const key = `${category}:${keyId ?? ""}`;
+  // an entity's items go to the group of the mode it sets for their list
+  const groupOf = (entityId: string, category: ReplaceCategory, keyId?: string): Group => {
+    const mode = listModeFor(draft, entityId, category) === "update" ? "update" : "replace";
+    const key = `${mode}:${category}:${keyId ?? ""}`;
     if (!groups.has(key)) {
-      groups.set(key, { category, keyId, removed: 0, entityIds: new Set(), addedIds: new Set() });
+      groups.set(key, {
+        mode,
+        category,
+        keyId,
+        removed: 0,
+        entityIds: new Set(),
+        addedIds: new Set(),
+      });
     }
     return groups.get(key)!;
   };
@@ -95,7 +112,7 @@ export const replaceSummary = (
   unlinks.forEach((entityId, relationId) => {
     const relation = storedRelations.get(relationId);
     if (relation && !leftOut.has(entityId)) {
-      remove(groupOf("relations", relation.type), entityId);
+      remove(groupOf(entityId, "relations", relation.type), entityId);
     }
   });
   const dropped = droppedRelationIds(draft);
@@ -124,7 +141,7 @@ export const replaceSummary = (
     for (const propId of replaced.props) {
       const typeId = findProp(stored.props, propId)?.type.entityId;
       if (typeId) {
-        const group = groupOf("props", typeId);
+        const group = groupOf(entityId, "props", typeId);
         remove(group, entityId);
         props
           .filter((prop) => prop.type.entityId === typeId && !storedPropIds.has(prop.id))
@@ -137,7 +154,7 @@ export const replaceSummary = (
         (reference) => reference.id === referenceId
       )?.resource;
       if (resource) {
-        const group = groupOf("references", resource);
+        const group = groupOf(entityId, "references", resource);
         remove(group, entityId);
         entity.references
           .filter(
@@ -149,7 +166,7 @@ export const replaceSummary = (
     for (const category of ["labels", "notes"] as const) {
       const removed = replaced[category].filter((item) => stored[category].includes(item));
       if (removed.length) {
-        const group = groupOf(category);
+        const group = groupOf(entityId, category);
         remove(group, entityId, removed.length);
         entity[category]
           .filter((item) => !stored[category].includes(item))
@@ -159,16 +176,19 @@ export const replaceSummary = (
   }
 
   return {
-    lines: REPLACE_CATEGORIES.flatMap((category) =>
-      [...groups.values()]
-        .filter((group) => group.category === category)
-        .map(({ keyId, removed, entityIds, addedIds }) => ({
-          category,
-          keyId,
-          entityCount: entityIds.size,
-          removed,
-          added: addedIds.size,
-        }))
+    lines: (["update", "replace"] as const).flatMap((mode) =>
+      REPLACE_CATEGORIES.flatMap((category) =>
+        [...groups.values()]
+          .filter((group) => group.mode === mode && group.category === category)
+          .map(({ keyId, removed, entityIds, addedIds }) => ({
+            mode,
+            category,
+            keyId,
+            entityCount: entityIds.size,
+            removed,
+            added: addedIds.size,
+          }))
+      )
     ),
     otherUnlinks: changes.deleted.filter((relation) => !unlinks.has(relation.id)).length,
     changes: changes.updated.length,

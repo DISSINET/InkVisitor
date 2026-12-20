@@ -15,29 +15,38 @@ import {
 import type { ImportDraft } from "./draft";
 import { isOwnRelation, relationKey } from "./relations";
 
-/** The lists of an appended entity that the import can replace instead of adding to them. */
+/** The lists of an appended entity that the import can update or replace, not only add to. */
 export const REPLACE_CATEGORIES = ["relations", ...FIELD_CATEGORIES] as const;
 
 export type ReplaceCategory = (typeof REPLACE_CATEGORIES)[number];
 
+type FieldCategory = keyof StoredItems;
+
 /**
- * Which lists the appends replace instead of adding to. A choice made for one
- * appended entity overrides the batch.
+ * How an append treats a stored list: append adds the input's items to it,
+ * update swaps the stored items that share a key with an item of the input,
+ * replace keeps only the input's items. Alternative labels and notes have no
+ * key to update by.
  */
+export type ListMode = "append" | "update" | "replace";
+
+/** The mode of each list of the appends. A mode set for one appended entity overrides the batch. */
 export interface ReplaceModes {
-  batch: ReplaceCategory[];
-  // by appended entity id: true replaces, false appends
-  entities?: Record<string, Partial<Record<ReplaceCategory, boolean>>>;
+  // a list the batch doesn't name appends
+  batch: Partial<Record<ReplaceCategory, ListMode>>;
+  // by appended entity id
+  entities?: Record<string, Partial<Record<ReplaceCategory, ListMode>>>;
 }
 
-/** Whether the list replaces, for one appended entity or, given no id, for the batch. */
-export const replacesFor = (
+/** The mode of a list, for one appended entity or, given no id, for the batch. */
+export const listModeFor = (
   draft: Pick<ImportDraft, "replaceModes">,
   entityId: string | undefined,
   category: ReplaceCategory
-): boolean =>
+): ListMode =>
   (entityId === undefined ? undefined : draft.replaceModes?.entities?.[entityId]?.[category]) ??
-  !!draft.replaceModes?.batch.includes(category);
+  draft.replaceModes?.batch[category] ??
+  "append";
 
 /** The lists one appended entity sets apart from the batch. */
 export const ownReplaceCategories = (
@@ -49,54 +58,82 @@ export const ownReplaceCategories = (
 const NOTHING: StoredItems = { props: [], references: [], labels: [], notes: [] };
 
 /**
- * The stored metaprops of a type the input gives on the same level, except
- * those the input gives itself (same type and value). A stored metaprop the
- * input gives stays, and its children are compared with the children the
+ * The stored metaprops update drops: those of a type the input gives on the
+ * same level, except those the input gives itself (same type and value). With
+ * `whole`, replace drops every one the input doesn't give. A stored metaprop
+ * the input gives stays, and its children are compared with the children the
  * input gives it.
  */
-const replaceableProps = (stored: IProp[], input: IProp[], same: SameEntity): string[] =>
+const replaceableProps = (
+  stored: IProp[],
+  input: IProp[],
+  same: SameEntity,
+  whole: boolean
+): string[] =>
   stored.flatMap((prop) => {
     const given = input.filter((candidate) => sameProp(prop, candidate, same));
     if (given.length) {
       return replaceableProps(
         prop.children,
         given.flatMap((candidate) => candidate.children),
-        same
+        same,
+        whole
       );
     }
-    return input.some((candidate) => same(prop.type.entityId, candidate.type.entityId))
+    return whole || input.some((candidate) => same(prop.type.entityId, candidate.type.entityId))
       ? [prop.id]
       : [];
   });
 
 /**
- * The stored items replace mode drops from an appended entity: the metaprops
- * and references that share a type or a resource with an item of the input,
- * except those the input gives itself; the alternative labels and the notes
- * as a whole, unless the input gives none. The main label stays, as its
- * conflict settles it.
+ * The stored items the list modes drop from an appended entity, except those
+ * the input gives itself. Update drops the metaprops and references that share
+ * a type or a resource with an item of the input. Replace drops every other
+ * stored item of a list, but keeps a list the input leaves out; alternative
+ * labels and notes have no key, so any mode but append replaces them. The main
+ * label stays, as its conflict settles it.
  */
-const replaceableOf = (append: AppendInfo, same: SameEntity): StoredItems => {
+const replaceableOf = (
+  append: AppendInfo,
+  same: SameEntity,
+  modeOf: (category: FieldCategory) => ListMode
+): StoredItems => {
   const { stored, input } = append;
   if (!input) {
     return NOTHING;
   }
+  const mode = (category: FieldCategory) =>
+    append.omittedLists?.includes(category) ? "append" : modeOf(category);
+  const propsMode = mode("props");
+  const referencesMode = mode("references");
   return {
-    props: replaceableProps(stored.props, input.props, same),
-    references: stored.references
-      .filter(
-        (reference) =>
-          input.references.some((candidate) => same(reference.resource, candidate.resource)) &&
-          !input.references.some((candidate) => sameReference(reference, candidate, same))
-      )
-      .map((reference) => reference.id),
+    props:
+      propsMode === "append"
+        ? []
+        : replaceableProps(stored.props, input.props, same, propsMode === "replace"),
+    references:
+      referencesMode === "append"
+        ? []
+        : stored.references
+            .filter(
+              (reference) =>
+                (referencesMode === "replace" ||
+                  input.references.some((candidate) =>
+                    same(reference.resource, candidate.resource)
+                  )) &&
+                !input.references.some((candidate) => sameReference(reference, candidate, same))
+            )
+            .map((reference) => reference.id),
     labels:
-      input.labels.length > 1
-        ? stored.labels.slice(1).filter((label) => !isDuplicateLabel(input.labels, label))
-        : [],
-    notes: input.notes.length
-      ? stored.notes.filter((note) => !input.notes.some((candidate) => sameText(note, candidate)))
-      : [],
+      mode("labels") === "append"
+        ? []
+        : stored.labels.slice(1).filter((label) => !isDuplicateLabel(input.labels, label)),
+    notes:
+      mode("notes") === "append"
+        ? []
+        : stored.notes.filter(
+            (note) => !input.notes.some((candidate) => sameText(note, candidate))
+          ),
   };
 };
 
@@ -240,10 +277,10 @@ export const droppedItems = (entity: IEntity, append: AppendInfo): StoredItems =
   replacedItems(entity, append, false);
 
 /**
- * Takes out of each appended draft the stored items its replace modes drop,
- * so Detail shows the draft as Import writes it, and puts back those a list
- * set to append again had taken out. An item taken out once and added again
- * in Detail stays.
+ * Takes out of each appended draft the stored items its list modes drop, so
+ * Detail shows the draft as Import writes it, and puts back those a changed
+ * mode no longer drops. An item taken out once and added again in Detail
+ * stays.
  */
 export const syncReplacedFields = (draft: ImportDraft): ImportDraft => {
   const appends = draft.appends;
@@ -262,25 +299,25 @@ export const syncReplacedFields = (draft: ImportDraft): ImportDraft => {
       return entity;
     }
     const replaced: StoredItems = { ...NOTHING, ...append.replaced };
-    const replaceable = FIELD_CATEGORIES.some((category) => replacesFor(draft, entity.id, category))
-      ? replaceableOf(append, same)
-      : NOTHING;
+    const replaceable = replaceableOf(append, same, (category) =>
+      listModeFor(draft, entity.id, category)
+    );
     let next = entity;
     let changed = false;
     for (const category of FIELD_CATEGORIES) {
       const list = FIELD_LISTS[category];
-      if (replacesFor(draft, entity.id, category)) {
-        const dropped = replaceable[category].filter(
-          (item) => !replaced[category].includes(item) && list.holds(next, item)
-        );
-        if (dropped.length) {
-          next = list.drop(next, new Set(dropped));
-          replaced[category] = [...replaced[category], ...dropped];
-          changed = true;
-        }
-      } else if (replaced[category].length) {
-        next = list.putBack(next, append.stored, replaced[category]);
-        replaced[category] = [];
+      const back = replaced[category].filter((item) => !replaceable[category].includes(item));
+      if (back.length) {
+        next = list.putBack(next, append.stored, back);
+        replaced[category] = replaced[category].filter((item) => !back.includes(item));
+        changed = true;
+      }
+      const dropped = replaceable[category].filter(
+        (item) => !replaced[category].includes(item) && list.holds(next, item)
+      );
+      if (dropped.length) {
+        next = list.drop(next, new Set(dropped));
+        replaced[category] = [...replaced[category], ...dropped];
         changed = true;
       }
     }
@@ -293,27 +330,28 @@ export const syncReplacedFields = (draft: ImportDraft): ImportDraft => {
 };
 
 /**
- * Sets a list to replace or to append, for the batch or, given an appended
- * entity's id, for that entity. A choice for an entity that matches the batch
- * clears the entity's own, so the entity follows the batch again.
+ * Sets the mode of a list, for the batch or, given an appended entity's id,
+ * for that entity. A mode for an entity that matches the batch clears the
+ * entity's own, so the entity follows the batch again.
  */
-export const setReplaceMode = (
+export const setListMode = (
   draft: ImportDraft,
   category: ReplaceCategory,
-  replace: boolean,
+  mode: ListMode,
   entityId?: string
 ): ImportDraft => {
-  const modes = draft.replaceModes ?? { batch: [] };
-  const batch = modes.batch.filter((other) => other !== category);
+  const modes = draft.replaceModes ?? { batch: {} };
   if (entityId === undefined) {
+    const { [category]: _previous, ...batch } = modes.batch;
     return syncReplacedFields({
       ...draft,
-      replaceModes: { ...modes, batch: replace ? [...batch, category] : batch },
+      replaceModes: { ...modes, batch: mode === "append" ? batch : { ...batch, [category]: mode } },
     });
   }
   const { [category]: _previous, ...own } = modes.entities?.[entityId] ?? {};
   const { [entityId]: _entity, ...others } = modes.entities ?? {};
-  const kept = replace === modes.batch.includes(category) ? own : { ...own, [category]: replace };
+  const kept =
+    mode === listModeFor(draft, undefined, category) ? own : { ...own, [category]: mode };
   return syncReplacedFields({
     ...draft,
     replaceModes: {
@@ -323,34 +361,38 @@ export const setReplaceMode = (
   });
 };
 
-/** Whether any of these appended entities replaces a list. */
-export const replacesAny = (draft: ImportDraft, entityIds: string[]): boolean =>
-  entityIds.some((entityId) =>
-    REPLACE_CATEGORIES.some((category) => replacesFor(draft, entityId, category))
+/** Whether every list of these appended entities appends. */
+export const appendsOnly = (draft: ImportDraft, entityIds: string[]): boolean =>
+  entityIds.every((entityId) =>
+    REPLACE_CATEGORIES.every((category) => listModeFor(draft, entityId, category) === "append")
   );
 
 /**
- * The stored relations replace mode unlinks, each with the appended draft
- * whose mode unlinks it: the draft's own stored relations of a type the
- * drafts give it new relations of, except those the input gives again.
- * Synonyms always append, as the server merges their groups. `dropped` are
- * the relations the relation conflicts leave out; their types count for
- * nothing.
+ * The stored relations the list modes unlink, each with the appended draft
+ * whose mode unlinks it, out of the draft's own stored relations: update
+ * unlinks those of a type the drafts give it new relations of, replace all of
+ * them, unless its input leaves the relations out. Neither unlinks those the
+ * input gives again. Synonyms always append, as the server merges their
+ * groups. `dropped` are the relations the relation conflicts leave out; their
+ * types count for nothing.
  */
 export const replacedRelations = (
   draft: ImportDraft,
   dropped: Set<string>
 ): Map<string, string> => {
   const unlinks = new Map<string, string>();
-  const replacing = Object.entries(draft.appends ?? {}).filter(([entityId]) =>
-    replacesFor(draft, entityId, "relations")
-  );
+  const replacing = Object.entries(draft.appends ?? {}).flatMap(([entityId, append]) => {
+    const mode = listModeFor(draft, entityId, "relations");
+    return mode === "append" || (mode === "replace" && append.omittedLists?.includes("relations"))
+      ? []
+      : [{ entityId, append, mode }];
+  });
   if (!replacing.length) {
     return unlinks;
   }
   const storedIds = new Set((draft.storedRelations ?? []).map((relation) => relation.id));
   // the own relations of each replacing draft, in one pass over the relations
-  const ownBy = new Map(replacing.map(([entityId]) => [entityId, [] as Relation.IRelation[]]));
+  const ownBy = new Map(replacing.map(({ entityId }) => [entityId, [] as Relation.IRelation[]]));
   for (const relation of draft.relations) {
     if (relation.type !== RelationEnums.Type.Synonym && !dropped.has(relation.id)) {
       new Set(relation.entityIds).forEach((entityId) => {
@@ -360,18 +402,20 @@ export const replacedRelations = (
       });
     }
   }
-  for (const [entityId, append] of replacing) {
+  for (const { entityId, append, mode } of replacing) {
     const own = ownBy.get(entityId)!;
     const held = new Set(append.heldRelationKeys);
-    const types = new Set<string>([
-      ...own.filter((relation) => !storedIds.has(relation.id)).map((relation) => relation.type),
-      ...[...held].map((key) => key.slice(0, key.indexOf(":"))),
-    ]);
+    const types =
+      mode === "update" &&
+      new Set<string>([
+        ...own.filter((relation) => !storedIds.has(relation.id)).map((relation) => relation.type),
+        ...[...held].map((key) => key.slice(0, key.indexOf(":"))),
+      ]);
     own
       .filter(
         (relation) =>
           storedIds.has(relation.id) &&
-          types.has(relation.type) &&
+          (!types || types.has(relation.type)) &&
           !held.has(relationKey(relation)) &&
           !unlinks.has(relation.id)
       )

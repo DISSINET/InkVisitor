@@ -455,7 +455,7 @@ describe("EntityImportModal", () => {
     expect(document.body.textContent).toContain('no longer appended to "TEST hound"');
   });
 
-  it("shows what replace mode does before Import writes, with a way back", async () => {
+  it("says what replace does, and shows it again before Import writes, with a way back", async () => {
     const info = vi.spyOn(toast, "info");
     const stored = { ...storedConcept("stored-dog", "TEST dog"), notes: ["TEST old note"] };
     entitiesGet.mockImplementation(async (ids: string[]) => ({
@@ -475,8 +475,11 @@ describe("EntityImportModal", () => {
       (button) => button.textContent === "replace"
     )!;
     await act(async () => replace.click());
+    // the row says what the mode in use does, naming its lists
+    expect(document.body.textContent).toContain("Replace: stored notes the JSON leaves out go.");
 
     await clickValidating("Import 1 entity");
+    expect(document.body.textContent).toContain("Replace: stored items the JSON leaves out go.");
     expect(document.body.textContent).toContain(
       "On 1 entity, replaces notes: removes 1 note, adds 1."
     );

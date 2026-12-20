@@ -19,6 +19,7 @@ import { maxTabCount } from "Theme/constants";
 import { IcoArrow90DegLeft, IcoFileText } from "Theme/icons";
 import {
   addStoredRelations,
+  appendsOnly,
   appendTargetsOf,
   appendUndoOf,
   AppendUndo,
@@ -32,6 +33,7 @@ import {
   ImportWriteOutcome,
   issuesWithEntityIds,
   leftOutDrafts,
+  listModeFor,
   importDataSource,
   importWriteApi,
   maxImportEntities,
@@ -39,8 +41,6 @@ import {
   missingSynonymGroupIds,
   rebaseAppend,
   replaceEntityId,
-  replacesAny,
-  replacesFor,
   replaceSummary,
   replaceUndoEntityId,
   setAllConflictChoices,
@@ -75,7 +75,7 @@ import {
   StyledStep,
 } from "./EntityImportModalStyles";
 
-// with replace mode on, Import shows a summary before it writes
+// with a list set to update or replace, Import shows a summary before it writes
 type Step = "input" | "drafts" | "summary" | "writing" | "result";
 
 const INPUT_PLACEHOLDER = `[
@@ -547,16 +547,16 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     () => (draft ? storedRelationChanges(draft) : { updated: [], deleted: [] }),
     [draft],
   );
-  // With replace mode on, Import first shows what it will do. Replace mode
-  // unlinks stored relations, so those of every draft that replaces its
-  // relations must be in the drafts to be counted.
+  // With a list set to update or replace, Import first shows what it will do.
+  // Both unlink stored relations, so those of every draft that updates or
+  // replaces its relations must be in the drafts to be counted.
   const handleCreate = async () => {
     if (!draft) {
       return;
     }
     const leftOut = leftOutDrafts(draft);
     const appendIds = Object.keys(draft.appends ?? {}).filter((id) => !leftOut.has(id));
-    if (!replacesAny(draft, appendIds)) {
+    if (appendsOnly(draft, appendIds)) {
       if (relationChanges.deleted.length) {
         setShowRemoveSubmit(true);
       } else {
@@ -564,7 +564,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       }
       return;
     }
-    const replacing = appendIds.filter((id) => replacesFor(draft, id, "relations"));
+    const replacing = appendIds.filter((id) => listModeFor(draft, id, "relations") !== "append");
     const unrequested = replacing.filter((id) => !relationLoads.current.has(id));
     if (unrequested.length) {
       loadStoredRelations(unrequested);
@@ -581,7 +581,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
       setDraftErrors((errors) => [
         ...errors,
         {
-          message: `The stored relations of ${entityCount(failedCount)} could not load, so replace mode can't count them; try Import again.`,
+          message: `The stored relations of ${entityCount(failedCount)} could not load, so Import can't count what it unlinks; try Import again.`,
         },
       ]);
       return;
