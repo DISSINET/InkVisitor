@@ -19,6 +19,7 @@ import { maxTabCount } from "Theme/constants";
 import { IcoArrow90DegLeft, IcoFileText } from "Theme/icons";
 import {
   addStoredRelations,
+  appendsOnly,
   appendTargetsOf,
   appendUndoOf,
   AppendUndo,
@@ -32,6 +33,7 @@ import {
   ImportWriteOutcome,
   issuesWithEntityIds,
   leftOutDrafts,
+  listModeFor,
   importDataSource,
   importWriteApi,
   maxImportEntities,
@@ -39,6 +41,7 @@ import {
   missingSynonymGroupIds,
   rebaseAppend,
   replaceEntityId,
+  replaceSummary,
   replaceUndoEntityId,
   setAllConflictChoices,
   setConflictChoice,
@@ -57,6 +60,7 @@ import { getStoredUserRole } from "utils/userStorage";
 import { EntityImportDrafts } from "./EntityImportDrafts";
 import { EntityImportIssueList } from "./EntityImportIssueList";
 import { EntityImportJsonEditor, EntityImportJsonEditorHandle } from "./EntityImportJsonEditor";
+import { EntityImportReplaceSummary } from "./EntityImportReplaceSummary";
 import {
   StyledDraftModeHint,
   StyledHiddenFileInput,
@@ -71,7 +75,8 @@ import {
   StyledStep,
 } from "./EntityImportModalStyles";
 
-type Step = "input" | "drafts" | "writing" | "result";
+// with a list set to update or replace, Import shows a summary before it writes
+type Step = "input" | "drafts" | "summary" | "writing" | "result";
 
 const INPUT_PLACEHOLDER = `[
   {
@@ -180,7 +185,11 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     closeModal();
   };
   const handleClose = () => {
-    if (step === "drafts" && draft && draftSnapshot(draft) !== validatedSnapshot.current) {
+    if (
+      (step === "drafts" || step === "summary") &&
+      draft &&
+      draftSnapshot(draft) !== validatedSnapshot.current
+    ) {
       isCloseAskedRef.current = true;
       setShowCloseSubmit(true);
     } else {
@@ -253,24 +262,23 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
   }, [draft]);
 
   // the stored relations of each appended draft, so Detail shows and edits
-  // them; loaded once per stored entity
-  const requestedRelationIds = useRef(new Set<string>());
-  useEffect(() => {
-    if (!draft) {
-      return;
-    }
-    const ids = Object.keys(draft.appends ?? {}).filter(
-      (id) => !requestedRelationIds.current.has(id),
-    );
-    if (!ids.length) {
-      return;
-    }
-    ids.forEach((id) => requestedRelationIds.current.add(id));
-    // one failed load keeps the others; it is asked again at the next edit
-    settleInBatches(ids, RELATION_LOADS_AT_ONCE, storedRelationsOf).then((found) => {
-      ids
-        .filter((_, index) => !found[index])
-        .forEach((id) => requestedRelationIds.current.delete(id));
+  // them: one load per stored entity, which settles to whether its relations
+  // reached the drafts
+  const relationLoads = useRef(new Map<string, Promise<boolean>>());
+  const loadStoredRelations = (ids: string[]) => {
+    const settled = settleInBatches(ids, RELATION_LOADS_AT_ONCE, storedRelationsOf);
+    const loads = ids.map((id, index) => {
+      const load = settled.then((found) => !!found[index]);
+      relationLoads.current.set(id, load);
+      return load;
+    });
+    settled.then((found) => {
+      // a failed load is asked again at the next edit
+      ids.forEach((id, index) => {
+        if (!found[index] && relationLoads.current.get(id) === loads[index]) {
+          relationLoads.current.delete(id);
+        }
+      });
       if (!found.some(Boolean)) {
         return;
       }
@@ -293,6 +301,15 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
         return loaded;
       });
     });
+  };
+  useEffect(() => {
+    if (!draft) {
+      return;
+    }
+    const ids = Object.keys(draft.appends ?? {}).filter((id) => !relationLoads.current.has(id));
+    if (ids.length) {
+      loadStoredRelations(ids);
+    }
   }, [draft]);
 
   const handleFileLoad = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -354,7 +371,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     setAppendRecords({});
     setInputErrors([]);
     requestedIds.current.clear();
-    requestedRelationIds.current.clear();
+    relationLoads.current.clear();
     requestedSynonymIds.current.clear();
     setStep("input");
   };
@@ -447,7 +464,7 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     const storedLabel = draft?.appends?.[storedId]?.stored.labels[0] ?? storedId;
     setDraft((current) => current && undoAppend(current, record.undo));
     // its stored relations load again if it is appended again
-    requestedRelationIds.current.delete(storedId);
+    relationLoads.current.delete(storedId);
     // the other appends' undos follow the draft back to its own id
     setAppendRecords((records) =>
       Object.fromEntries(
@@ -472,15 +489,16 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     ]);
   };
 
+  const labelOf = (entityId: string) =>
+    (draft?.entities.find((entity) => entity.id === entityId) ?? draft?.existing[entityId])
+      ?.labels[0] ?? entityId;
+
   // The appended draft moves onto its stored entity and stored relations as
   // the database holds them now; what it can't keep is listed in the notes.
   const handleRebase = async (entityId: string) => {
     if (!draft) {
       return;
     }
-    const entityOf = (id: string) =>
-      draft.entities.find((entity) => entity.id === id) ?? draft.existing[id];
-    const labelOf = (id: string) => entityOf(id)?.labels[0] ?? id;
     const label = labelOf(entityId);
     const withoutStale = (issues: ImportIssue[]) =>
       issues.filter((issue) => !(issue.stale && issue.entityId === entityId));
@@ -529,13 +547,51 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
     () => (draft ? storedRelationChanges(draft) : { updated: [], deleted: [] }),
     [draft],
   );
-  const handleCreate = () => {
-    if (relationChanges.deleted.length) {
-      setShowRemoveSubmit(true);
-    } else {
-      createDrafts();
+  // With a list set to update or replace, Import first shows what it will do.
+  // Both unlink stored relations, so those of every draft that updates or
+  // replaces its relations must be in the drafts to be counted.
+  const handleCreate = async () => {
+    if (!draft) {
+      return;
     }
+    const leftOut = leftOutDrafts(draft);
+    const appendIds = Object.keys(draft.appends ?? {}).filter((id) => !leftOut.has(id));
+    if (appendsOnly(draft, appendIds)) {
+      if (relationChanges.deleted.length) {
+        setShowRemoveSubmit(true);
+      } else {
+        createDrafts();
+      }
+      return;
+    }
+    const replacing = appendIds.filter((id) => listModeFor(draft, id, "relations") !== "append");
+    const unrequested = replacing.filter((id) => !relationLoads.current.has(id));
+    if (unrequested.length) {
+      loadStoredRelations(unrequested);
+    }
+    setIsValidating(true);
+    let loaded: boolean[];
+    try {
+      loaded = await Promise.all(replacing.map((id) => relationLoads.current.get(id)!));
+    } finally {
+      setIsValidating(false);
+    }
+    const failedCount = loaded.filter((isLoaded) => !isLoaded).length;
+    if (failedCount) {
+      setDraftErrors((errors) => [
+        ...errors,
+        {
+          message: `The stored relations of ${entityCount(failedCount)} could not load, so Import can't count what it unlinks; try Import again.`,
+        },
+      ]);
+      return;
+    }
+    setStep("summary");
   };
+  const summary = useMemo(
+    () => (step === "summary" && draft ? replaceSummary(draft, relationChanges) : undefined),
+    [step, draft, relationChanges],
+  );
 
   const createDrafts = async () => {
     setShowRemoveSubmit(false);
@@ -703,8 +759,8 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
           </StyledStep>
         )}
 
-        {(step === "drafts" || isWriting) && draft && (
-          <StyledDraftsStep $hidden={isWriting}>
+        {(step === "drafts" || step === "summary" || isWriting) && draft && (
+          <StyledDraftsStep $hidden={step !== "drafts"}>
             {draftCount === 0 && (
               <StyledHint>{"Every entity was left out; there is nothing to create."}</StyledHint>
             )}
@@ -721,10 +777,12 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
               errors={draftErrors}
               notes={draftNotes}
               actions={draftActions}
-              isHidden={isWriting}
+              isHidden={step !== "drafts"}
             />
           </StyledDraftsStep>
         )}
+
+        {summary && <EntityImportReplaceSummary summary={summary} labelOf={labelOf} />}
 
         {step === "writing" && (
           <StyledProgress>{`Creating ${progress.done}/${progress.total}…`}</StyledProgress>
@@ -816,6 +874,19 @@ export const EntityImportModal: React.FC<EntityImportModal> = ({ closeModal, onI
               />
             </ButtonGroup>
           </>
+        )}
+        {step === "summary" && (
+          <ButtonGroup>
+            <CancelButton label="Back" onClick={() => setStep("drafts")} />
+            <Button
+              label="Confirm"
+              color="info"
+              onClick={() => {
+                setStep("drafts");
+                createDrafts();
+              }}
+            />
+          </ButtonGroup>
         )}
         {step === "result" && (
           <ButtonGroup>

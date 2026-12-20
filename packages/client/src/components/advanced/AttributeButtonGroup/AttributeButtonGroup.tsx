@@ -12,6 +12,8 @@ interface AttributeButtonGroup {
     onClick: () => void;
     selected: boolean;
     optionDisabled?: boolean;
+    // shown on hover whether or not the option is selected
+    tooltipLabel?: string;
   }[];
   disabled?: boolean;
   // currently means no horizontal margin
@@ -88,10 +90,11 @@ export const AttributeButtonGroup: React.FC<AttributeButtonGroup> = ({
                       : undefined
                 }
                 tooltipLabel={
-                  (!option.selected || iconsOnly) &&
+                  option.tooltipLabel ??
+                  ((!option.selected || iconsOnly) &&
                   (option.longValue !== option.shortValue || option.icon)
                     ? option.longValue
-                    : undefined
+                    : undefined)
                 }
                 noBorder
                 inverted

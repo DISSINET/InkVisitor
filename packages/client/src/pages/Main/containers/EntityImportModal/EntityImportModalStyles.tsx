@@ -648,3 +648,40 @@ export const StyledIssue = styled.li<{ $error: boolean }>`
   white-space: pre-wrap;
   word-break: break-word;
 `;
+
+// the batch's replace modes, between the notes and the drafts
+export const StyledReplaceBar = styled.div`
+  flex-shrink: 0;
+  margin-bottom: ${({ theme }) => theme.space[2]};
+`;
+
+export const StyledReplaceModes = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${({ theme }) => `${theme.space[1]} ${theme.space[4]}`};
+  font-size: ${({ theme }) => theme.fontSize["xs"]};
+  color: ${({ theme }) => theme.color["black"]};
+`;
+
+export const StyledReplaceMode = styled.span`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space[1]};
+`;
+
+export const StyledReplaceModesLabel = styled(StyledReplaceMode)`
+  font-weight: ${({ theme }) => theme.fontWeight["bold"]};
+`;
+
+// what each mode makes of one stored list, in the hint of the modes
+export const StyledModesExample = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space[1]};
+  max-width: 35rem;
+`;
+
+export const StyledModeName = styled.span`
+  font-weight: ${({ theme }) => theme.fontWeight["bold"]};
+`;

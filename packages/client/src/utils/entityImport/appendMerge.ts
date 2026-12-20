@@ -2,6 +2,7 @@ import { EntityEnums } from "@inkvisitor/shared/enums";
 import { IEntity, IProp, IReference, Relation } from "@inkvisitor/shared/types";
 import { isDuplicateLabel } from "utils/entityLabels";
 import { count, getAtPath, isPlainObject, parentTerritoryId, sameJson, setAtPath } from "./helpers";
+import type { ReplaceCategory } from "./replace";
 
 /**
  * A field that holds one value, set differently in the database and in the
@@ -47,6 +48,12 @@ export interface RelationConflict {
   useImported: boolean;
 }
 
+/** The lists of an appended entity replace mode takes stored items out of. */
+export const FIELD_CATEGORIES = ["props", "references", "labels", "notes"] as const;
+
+/** Stored items of an appended entity: metaprops and references by id, labels and notes by text. */
+export type StoredItems = Record<(typeof FIELD_CATEGORIES)[number], string[]>;
+
 /** An input entity whose id is taken: it is appended to the stored entity. */
 export interface AppendInfo {
   // the entity as the database held it when the import was validated
@@ -57,6 +64,18 @@ export interface AppendInfo {
   // no label of the input matches a stored one: its id may point at another
   // entity than the one the input means
   labelMismatch?: boolean;
+  // the input's own lists, as merged, for replace mode to compare the stored
+  // ones with; an item the stored entity holds has the stored ids
+  input?: Pick<IEntity, (typeof FIELD_CATEGORIES)[number]>;
+  // the lists the input leaves out, which replace keeps as stored
+  omittedLists?: ReplaceCategory[];
+  // the stored relations the input gives again, by relationKey
+  heldRelationKeys?: string[];
+  // tree relations of the import that stored relations of the entity imply;
+  // the drafts skip one while any of those stays
+  impliedRelations?: { relationId: string; via: Relation.IRelation[] }[];
+  // the stored items replace mode took out of the draft
+  replaced?: Partial<StoredItems>;
 }
 
 // case, accents and spacing don't tell two labels apart here
@@ -145,6 +164,10 @@ export const propConflictId = (path: string): string | undefined => path.match(P
 export const modifierValues = (prop: IProp, modifiers: string[]): Record<string, unknown> =>
   Object.fromEntries(modifiers.map((modifier) => [modifier, getAtPath(prop, modifier)]));
 
+/** Every metaprop of the list, its children after it. */
+export const allProps = (props: IProp[]): IProp[] =>
+  props.flatMap((prop) => [prop, ...allProps(prop.children)]);
+
 export const findProp = (props: IProp[], propId: string): IProp | undefined => {
   for (const prop of props) {
     const found = prop.id === propId ? prop : findProp(prop.children, propId);
@@ -214,9 +237,43 @@ export const sameText = (stored: string, imported: string) => stored.trim() === 
 export const sameReference = (stored: IReference, imported: IReference, same: SameEntity) =>
   same(stored.resource, imported.resource) && same(stored.value, imported.value);
 
-const sameProp = (stored: IProp, imported: IProp, same: SameEntity) =>
+export const sameProp = (stored: IProp, imported: IProp, same: SameEntity) =>
   same(stored.type.entityId, imported.type.entityId) &&
   same(stored.value.entityId, imported.value.entityId);
+
+/**
+ * The imported metaprops and references, each one a stored item matches
+ * written with the ids of that stored item; metaprop children compare with the
+ * children of their match. Import creates no Value the input names for a
+ * stored item, so later only the stored ids still find it.
+ */
+export const withStoredIds = (
+  stored: Pick<IEntity, "props" | "references">,
+  imported: Pick<IEntity, "props" | "references">,
+  same: SameEntity
+): Pick<IEntity, "props" | "references"> => {
+  const propsOf = (storedProps: IProp[], importedProps: IProp[]): IProp[] =>
+    importedProps.map((prop) => {
+      const match = storedProps.find((candidate) => sameProp(candidate, prop, same));
+      return match
+        ? {
+            ...prop,
+            type: { ...prop.type, entityId: match.type.entityId },
+            value: { ...prop.value, entityId: match.value.entityId },
+            children: propsOf(match.children, prop.children),
+          }
+        : prop;
+    });
+  return {
+    props: propsOf(stored.props, imported.props),
+    references: imported.references.map((reference) => {
+      const match = stored.references.find((candidate) =>
+        sameReference(candidate, reference, same)
+      );
+      return match ? { ...reference, resource: match.resource, value: match.value } : reference;
+    }),
+  };
+};
 
 /**
  * The stored metaprops plus the imported ones they lack. An imported metaprop

@@ -20,6 +20,16 @@ export {
   sameEntityBy,
 } from "./appendMerge";
 export { rebaseAppend } from "./rebase";
+export {
+  appendsOnly,
+  listModeFor,
+  ownReplaceCategories,
+  REPLACE_CATEGORIES,
+  setListMode,
+} from "./replace";
+export type { ListMode, ReplaceCategory } from "./replace";
+export { replacedCounts, replaceSummary, skippedImplied } from "./replaceSummary";
+export type { ReplaceSummary, ReplaceSummaryLine } from "./replaceSummary";
 export type { AppendConflict, AppendInfo, AppendPairWarning } from "./appendMerge";
 export {
   addDraftEntity,
