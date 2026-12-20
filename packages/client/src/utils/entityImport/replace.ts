@@ -48,6 +48,19 @@ export const listModeFor = (
   draft.replaceModes?.batch[category] ??
   "append";
 
+/**
+ * The mode a list of an appended entity acts with: a list its input leaves out
+ * stays as stored, so it appends whatever its mode.
+ */
+export const appliedListMode = (
+  draft: Pick<ImportDraft, "replaceModes" | "appends">,
+  entityId: string,
+  category: ReplaceCategory
+): ListMode =>
+  draft.appends?.[entityId]?.omittedLists?.includes(category)
+    ? "append"
+    : listModeFor(draft, entityId, category);
+
 /** The lists one appended entity sets apart from the batch. */
 export const ownReplaceCategories = (
   draft: Pick<ImportDraft, "replaceModes">,
@@ -89,21 +102,18 @@ const replaceableProps = (
  * The stored items the list modes drop from an appended entity, except those
  * the input gives itself. Update drops the metaprops and references that share
  * a type or a resource with an item of the input. Replace drops every other
- * stored item of a list, but keeps a list the input leaves out; alternative
- * labels and notes have no key, so any mode but append replaces them. The main
- * label stays, as its conflict settles it.
+ * stored item of a list; alternative labels and notes have no key, so any mode
+ * but append replaces them. The main label stays, as its conflict settles it.
  */
 const replaceableOf = (
   append: AppendInfo,
   same: SameEntity,
-  modeOf: (category: FieldCategory) => ListMode
+  mode: (category: FieldCategory) => ListMode
 ): StoredItems => {
   const { stored, input } = append;
   if (!input) {
     return NOTHING;
   }
-  const mode = (category: FieldCategory) =>
-    append.omittedLists?.includes(category) ? "append" : modeOf(category);
   const propsMode = mode("props");
   const referencesMode = mode("references");
   return {
@@ -300,7 +310,7 @@ export const syncReplacedFields = (draft: ImportDraft): ImportDraft => {
     }
     const replaced: StoredItems = { ...NOTHING, ...append.replaced };
     const replaceable = replaceableOf(append, same, (category) =>
-      listModeFor(draft, entity.id, category)
+      appliedListMode(draft, entity.id, category)
     );
     let next = entity;
     let changed = false;
@@ -382,10 +392,8 @@ export const replacedRelations = (
 ): Map<string, string> => {
   const unlinks = new Map<string, string>();
   const replacing = Object.entries(draft.appends ?? {}).flatMap(([entityId, append]) => {
-    const mode = listModeFor(draft, entityId, "relations");
-    return mode === "append" || (mode === "replace" && append.omittedLists?.includes("relations"))
-      ? []
-      : [{ entityId, append, mode }];
+    const mode = appliedListMode(draft, entityId, "relations");
+    return mode === "append" ? [] : [{ entityId, append, mode }];
   });
   if (!replacing.length) {
     return unlinks;

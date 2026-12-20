@@ -20,7 +20,8 @@ import { ListMode, ReplaceCategory, setListMode } from "./replace";
 import { replaceSummary } from "./replaceSummary";
 import { validateImport } from "./validateImport";
 
-const { Antonym, Identification, Related, Superclass } = RelationEnums.Type;
+const { ActionEventEquivalent, Antonym, Identification, PropertyReciprocal, Related, Superclass } =
+  RelationEnums.Type;
 
 const entityOf = (id: string, entityClass = EntityEnums.Class.Concept) =>
   ({ id, class: entityClass, labels: [id], isTemplate: false }) as IEntity;
@@ -371,6 +372,68 @@ describe("list modes", () => {
       const kept = setListMode(await review([dogWith()], stored), "relations", "replace");
       expect(unlinked(kept)).toEqual([]);
     });
+
+    it("keeps the stored relations of an entity whose JSON leaves them out", async () => {
+      // a new entity gives the appended one symmetrical relations
+      const fox = {
+        id: "fox",
+        class: "C",
+        labels: ["fox"],
+        relations: [
+          { type: Antonym, entityIds: ["dog"] },
+          { type: PropertyReciprocal, entityIds: ["dog"] },
+        ],
+      };
+      const draft = await review(
+        [dogWith(), fox],
+        [...stored, relation("s-prr", PropertyReciprocal, "dog", "cat")]
+      );
+      for (const mode of ["update", "replace"] as const) {
+        const set = setListMode(draft, "relations", mode);
+        expect(unlinked(set)).toEqual([]);
+        // the one that takes the place of the stored single relation stays a conflict
+        expect(activeRelationConflicts(set, "dog")).toHaveLength(1);
+      }
+    });
+  });
+
+  it("raises no conflict for a single relation a stored one implies", async () => {
+    const stored = [
+      relation("s-aee", ActionEventEquivalent, "act", "mammal"),
+      relation("s-above", Superclass, "mammal", "animal"),
+    ];
+    const storedAct = {
+      ...entityOf("act", EntityEnums.Class.Action),
+      detail: "",
+      language: EntityEnums.Language.English,
+      status: EntityEnums.Status.Approved,
+      notes: [],
+      data: {},
+      references: [],
+      props: [],
+      updatedAt: "t1",
+    } as unknown as IEntity;
+    const draft = await review(
+      [
+        {
+          id: "act",
+          class: "A",
+          labels: ["act"],
+          relations: [{ type: ActionEventEquivalent, entityIds: ["animal"] }],
+        },
+      ],
+      stored,
+      [storedAct, ...known]
+    );
+    const sent = (current: ImportDraft) =>
+      (draftToImportJson(current) as { relations: object[] }[])[0].relations;
+    // the drafts skip it while the stored equivalent implies it, with no conflict
+    expect(activeRelationConflicts(draft, "act")).toEqual([]);
+    expect(sent(draft)).toEqual([]);
+
+    const updated = setListMode(draft, "relations", "update");
+    expect(storedRelationChanges(updated).deleted.map((item) => item.id)).toEqual(["s-aee"]);
+    expect(sent(updated)).toEqual([{ type: ActionEventEquivalent, entityIds: ["act", "animal"] }]);
   });
 
   it("settles the relation conflicts of an entity that updates its relations to the import", async () => {

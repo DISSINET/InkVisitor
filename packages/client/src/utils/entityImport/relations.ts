@@ -628,7 +628,9 @@ export const validateRelations = async (
   // relation, appended or not, counts the relations it has in the database,
   // and a directional relation counts those its first member starts. The
   // first imported relation of an appended entity takes the place of its
-  // stored ones, as a conflict.
+  // stored ones, as a conflict. An implied one raises none, as the drafts skip
+  // it while the stored relations that imply it stay.
+  const impliedIds = new Set(implied.map(({ relationId }) => relationId));
   const isSingle = (type: RelationEnums.Type) => {
     const rule = ruleOf(type);
     return !rule.multiple && !rule.cloudType;
@@ -678,7 +680,7 @@ export const validateRelations = async (
         replacedOf.push(entityId);
       }
     }
-    if (!refused && replaced.length) {
+    if (!refused && replaced.length && !impliedIds.has(entry.relation.id)) {
       conflicts.push({
         appendedId: appendedHolder(entry, replacedOf),
         relationId: entry.relation.id,

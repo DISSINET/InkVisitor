@@ -22,7 +22,7 @@ import { count, getAtPath, isPlainObject, sameJson, setAtPath, unique } from "./
 import { normalizeEntities } from "./normalizeEntities";
 import { collectEntityRefs } from "./references";
 import { isOwnRelation, relationKey } from "./relations";
-import { listModeFor, ReplaceModes, replacedRelations, syncReplacedFields } from "./replace";
+import { appliedListMode, ReplaceModes, replacedRelations, syncReplacedFields } from "./replace";
 import { ImportIssue, ImportPlan, StoredRelationChanges } from "./types";
 
 /**
@@ -340,7 +340,7 @@ const heldRelationConflicts = (draft: ImportDraft, entityId: string, relationIds
  * a draft that updates or replaces its relations settles them to the import.
  */
 export const activeRelationConflicts = (draft: ImportDraft, entityId: string) =>
-  listModeFor(draft, entityId, "relations") === "append"
+  appliedListMode(draft, entityId, "relations") === "append"
     ? heldRelationConflicts(draft, entityId)
     : [];
 
@@ -382,7 +382,7 @@ const relationDropsOf = (draft: ImportDraft): RelationDrops => {
     const losers = new Set<string>();
     const replaced = new Map<string, string>();
     for (const entityId of Object.keys(draft.appends ?? {})) {
-      const replaces = listModeFor(draft, entityId, "relations") !== "append";
+      const replaces = appliedListMode(draft, entityId, "relations") !== "append";
       for (const { conflict } of heldRelationConflicts(draft, entityId, present)) {
         if (!conflict.useImported && !replaces) {
           losers.add(conflict.importedId);
